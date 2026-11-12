@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sideloaded (non-Play) phone builds: tell them apart from the Play install on the same phone. -->
+<resources>
+    <string name="app_name">One Launcher (Dev)</string>
+</resources>

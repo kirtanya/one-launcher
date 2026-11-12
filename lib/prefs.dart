@@ -67,6 +67,13 @@ class Prefs extends ChangeNotifier {
   }
 
   List<String> get favourites => _sp.getStringList('favourites') ?? const [];
+  /// Pins a fresh install's green card once (phone, WhatsApp, SMS, Chrome). Never again after the
+  /// user has pinned or unpinned anything: an empty list they chose stays empty.
+  Future<void> seedPins(Future<List<String>> Function() pins) async {
+    if (_sp.containsKey('favourites')) return;
+    final list = await pins();
+    if (list.isNotEmpty) await setFavourites(list.take(maxFavourites).toList());
+  }
   List<String> get hidden => _sp.getStringList('hidden') ?? const [];
   // ---- App lock (lib/app_lock.dart) ----
   /// Packages that only open on a fast double / triple tap.
@@ -216,7 +223,7 @@ class Prefs extends ChangeNotifier {
 
   /// Share of the screen for the top widgets; the app sheet rests on the rest.
   static const topShareMin = 0.20, topShareMax = 0.50;
-  double get topShare => (_sp.getDouble('topShare') ?? 0.25).clamp(topShareMin, topShareMax);
+  double get topShare => (_sp.getDouble('topShare') ?? 0.40).clamp(topShareMin, topShareMax);
   Future<void> setTopShare(double v) async {
     await _sp.setDouble('topShare', v.clamp(topShareMin, topShareMax));
     notifyListeners();
@@ -944,6 +951,14 @@ class Prefs extends ChangeNotifier {
   int get heroRows => (_sp.getInt('heroRows') ?? 2).clamp(2, 4);
   /// Classic home: app names under the pinned & most used icons (neutral black / white).
   bool get heroLabels => _sp.getBool('heroLabels') ?? false;
+  /// Classic home: the one-line "Pull down to search apps" hint above the pinned card shows until
+  /// the user opens search by pulling once, or closes the hint.
+  bool get pullHintSeen => _sp.getBool('pullHintSeen') ?? false;
+  Future<void> setPullHintSeen() async {
+    if (pullHintSeen) return;
+    await _sp.setBool('pullHintSeen', true);
+    notifyListeners();
+  }
   Future<void> setHero({int? rows, bool? labels}) async {
     if (rows != null) await _sp.setInt('heroRows', rows.clamp(2, 4));
     if (labels != null) await _sp.setBool('heroLabels', labels);

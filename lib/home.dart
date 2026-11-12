@@ -242,6 +242,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
         onFillRecent: _setQuery,
         filter: _filter,
         onFilter: _setFilter,
+        onSettings: _settings,
       ),
     ),
   );
@@ -762,7 +763,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     _pullFrom = _pull.value;
     _pullOpening.value = open;
     _pullBack.forward(from: 0).whenComplete(() => _pullOpening.value = false);
-    if (open) _startSearch();
+    if (open) {
+      _startSearch();
+      prefs.setPullHintSeen(); // they know the gesture now
+    }
   }
 
   /// A recent search: typed into the bar (cursor at the end), its results show. Never opens the

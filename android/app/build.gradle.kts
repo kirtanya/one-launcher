@@ -102,6 +102,9 @@ val playBuild = System.getenv("PLAY_BUILD") == "true"
 if (playBuild) android.sourceSets.maybeCreate("phoneRelease").manifest.srcFile("src/play/AndroidManifest.xml")
 // Play's package name: all our Play apps use zero.one.two.* (the sideloaded APKs stay com.kirtanya.one_launcher).
 if (playBuild) android.productFlavors.getByName("phone").applicationId = "zero.one.two.launcher"
+// Sideloaded phone builds show "One Launcher (Dev)" and a DEV badge on the icon (src/dev/res), so they
+// stand apart from the Play install on the same phone. Play and TV keep the plain name and icon.
+if (!playBuild) android.sourceSets.getByName("phone").res.srcDir("src/dev/res")
 // ONLY_ABI=arm64-v8a: ship just that ABI. A plugin's .so (datastore) would otherwise add
 // armeabi-v7a / x86_64 folders without Flutter's engine, and those phones would crash.
 System.getenv("ONLY_ABI")?.split(",")?.let { keep ->

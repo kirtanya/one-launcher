@@ -248,14 +248,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls.last.arguments, {'id': 'l2', 'trait': 'on', 'value': true});
       // All lights, warm white (the colour row swaps in for the chips): only the one that can take it.
-      await tester.tap(find.byTooltip('Colour'));
-      await tester.pumpAndSettle();
+      // A short top page swaps chips ↔ colours with this button; a tall one shows both rows.
+      if (find.byTooltip('Colour').evaluate().isNotEmpty) {
+        await tester.tap(find.byTooltip('Colour'));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Warm white'));
       await tester.pumpAndSettle();
       expect(calls.last.arguments, {'id': 'l1', 'trait': 'colorTempK', 'value': 2700});
       // Pick one light, then its power button.
-      await tester.tap(find.byTooltip('Colour'));
-      await tester.pumpAndSettle();
+      // A short top page swaps chips ↔ colours with this button; a tall one shows both rows.
+      if (find.byTooltip('Colour').evaluate().isNotEmpty) {
+        await tester.tap(find.byTooltip('Colour'));
+        await tester.pumpAndSettle();
+      }
       await tester.ensureVisible(find.text(DS.cased('Bedside light')));
       await tester.pumpAndSettle();
       await tester.tap(find.text(DS.cased('Bedside light')));

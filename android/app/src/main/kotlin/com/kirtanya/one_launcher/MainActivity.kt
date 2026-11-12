@@ -115,6 +115,15 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 // The remote opened from the Quick Settings tile / notification before Flutter listened.
                 "takeOpenRemote" -> result.success(openRemotePending.also { openRemotePending = false })
+                // First-run pins for the green card: this phone's own dialer, WhatsApp, its SMS app,
+                // Chrome. Dialer and SMS differ per maker (Google, Samsung…), so ask Android which.
+                "defaultPins" -> {
+                    val dialer = runCatching { (getSystemService(TELECOM_SERVICE) as android.telecom.TelecomManager).defaultDialerPackage }.getOrNull()
+                    val sms = runCatching { android.provider.Telephony.Sms.getDefaultSmsPackage(this) }.getOrNull()
+                    val launchable = { p: String? -> p != null && p != packageName && packageManager.getLaunchIntentForPackage(p) != null }
+                    val whatsapp = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull(launchable)
+                    result.success(listOf(dialer, whatsapp, sms, "com.android.chrome").filter(launchable).distinct())
+                }
                 "getApps" -> worker.execute {
                     val apps = loadApps()
                     main.post { result.success(apps) }

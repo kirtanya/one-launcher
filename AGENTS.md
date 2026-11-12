@@ -156,6 +156,17 @@ hands them to `Apps.instance.names` and `Apps.list()` uses them as the label, so
 search shows and finds the new name. `Apps.ownLabel` is the app's own name (empty name = back to it).
 Custom icons: not yet.
 
+**Dev badge** (sideloaded phone builds): Gradle adds `android/app/src/dev/res` to the phone flavour
+unless `PLAY_BUILD=true`, which overrides `@string/app_name` ("One Launcher (Dev)") and the
+`ic_launcher` / `ic_launcher_foreground` mipmaps (amber DEV pill; the monochrome/themed icon has no
+badge). Play and TV keep "One Launcher" and the plain icon. The manifest label is `@string/app_name`.
+
+**Classic first run**: `Prefs.seedPins` pins the phone's default dialer, WhatsApp, its default SMS
+app and Chrome (native `defaultPins`, only launchable ones) once, when `favourites` was never set.
+Top part defaults to 40% (`topShare`). The pinned card has a Settings button beside ⋯
+(`AppDrawer.onSettings` → home `_settings`). A "Pull down to search apps" line sits above the card
+until a pull opens search or the user closes it (`prefs.pullHintSeen`).
+
 **Pixel view** (`lib/pixel/`, spec + file map in `docs/PIXEL_VIEW.md`): Pixel Launcher end to end
 (grid pages, dock, At a Glance, search pill, swipe-up drawer, anchored icon popup, drag-to-folder)
 plus more settings. Uses Classic's Material You palette (`DesignLanguage.pixel`); no glass setting (its

@@ -60,7 +60,11 @@ class AppDrawer extends StatefulWidget {
     required this.onFillRecent,
     this.filter = SearchFilter.initial,
     this.onFilter,
+    this.onSettings,
   });
+
+  /// The pinned card's settings button: the launcher's settings.
+  final VoidCallback? onSettings;
 
   /// Recent searches (shown while search is open and empty): tap → typed in and searched;
   /// the row's arrow → just filled in.
@@ -462,6 +466,7 @@ class AppDrawerState extends State<AppDrawer> with TickerProviderStateMixin {
       rows: prefs.heroRows,
       labels: prefs.heroLabels,
       onCustomise: () => showCustomiseFolder(context, prefs: prefs, folder: mostUsed, allApps: widget.apps),
+      onSettings: widget.onSettings,
       onLaunch: widget.onLaunch,
       onLongPress: _longPress,
     );
@@ -600,6 +605,7 @@ class AppDrawerState extends State<AppDrawer> with TickerProviderStateMixin {
       ];
     } else {
       content = [
+        if (!prefs.pullHintSeen) box(_PullHint(onDismiss: prefs.setPullHintSeen)),
         box(edge(PopIn(offset: const Offset(0, 24), fromScale: .97, child: hero))),
         for (final (i, (folder, list)) in groups.indexed) ...[
           // Gap above the folder; its key marks where the folder starts.
@@ -784,18 +790,48 @@ class _PullPill extends StatelessWidget {
   }
 }
 
+/// First-run hint above the pinned card: search opens with a pull down. Plain text (nothing to tap
+/// but the close); gone for good once the user pulls to search or closes it.
+class _PullHint extends StatelessWidget {
+  const _PullHint({required this.onDismiss});
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DS.pill.copyWith(color: DS.inkMuted);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: DS.s4),
+      child: Row(
+        children: [
+          const SizedBox(width: DS.s4),
+          Icon(Icons.south_rounded, size: 16, color: DS.inkMuted),
+          const SizedBox(width: DS.s8),
+          Expanded(child: Text('Pull down to search apps', style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          IconButton(
+            onPressed: onDismiss,
+            tooltip: 'Hide tip',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.close_rounded, size: 18, color: DS.inkMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ---- Cards ------------------------------------------------------------------
 
 /// The green card: pinned apps first, then the most used — up to 2 pages of [rows] × 4 that you
 /// swipe left/right. No header; page dots and a small menu sit along the bottom.
 class _HeroCard extends StatefulWidget {
-  const _HeroCard({required this.apps, required this.pinned, required this.rows, required this.labels, required this.onCustomise, required this.onLaunch, required this.onLongPress});
+  const _HeroCard({required this.apps, required this.pinned, required this.rows, required this.labels, required this.onCustomise, this.onSettings, required this.onLaunch, required this.onLongPress});
 
   final List<AppEntry> apps;
   final Set<String> pinned; // package ids
   final int rows; // per page (Customise → Rows)
   final bool labels; // app names under the icons, in neutral black / white
   final VoidCallback onCustomise;
+  final VoidCallback? onSettings; // launcher settings, beside the ⋯ menu
   final ValueChanged<AppEntry> onLaunch, onLongPress;
 
   @override
@@ -918,6 +954,10 @@ class _HeroCardState extends State<_HeroCard> with WidgetsBindingObserver {
                     decoration: BoxDecoration(color: i == _page ? DS.heroInk : DS.heroDivider, borderRadius: BorderRadius.circular(3)),
                   ),
               const Spacer(),
+              if (widget.onSettings != null) ...[
+                CircleButton(icon: Icons.settings_outlined, tone: CircleTone.soft, size: 32, tooltip: 'Settings', onTap: widget.onSettings!),
+                const SizedBox(width: DS.s8),
+              ],
               CircleButton(icon: Icons.more_horiz_rounded, tone: CircleTone.soft, size: 32, tooltip: 'Customise pinned & most used', onTap: widget.onCustomise),
             ],
           ),

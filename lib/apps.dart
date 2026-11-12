@@ -176,6 +176,16 @@ class Apps {
     });
   }
 
+  /// First-run pins: the phone's dialer, WhatsApp, its SMS app and Chrome, whichever are installed.
+  Future<List<String>> defaultPins() async {
+    if (isDemo) return const [];
+    try {
+      return await _ch.invokeListMethod<String>('defaultPins') ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<List<AppEntry>> list() async {
     if (isDemo) return _demo;
     final raw = await _ch.invokeListMethod<Map>('getApps') ?? [];
