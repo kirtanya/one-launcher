@@ -1870,8 +1870,9 @@ class _WideState extends State<_Wide> {
     // screen-sized texture: on the TV's Mali every full-screen draw costs several ms a frame, and
     // this was 4–9 of them (copies + shade) redrawn on every focus move.
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    final flip = TvLook.on('artFlip'); // Customise → Flip picture
     return SizedBox.expand(
-      child: TvBaked(painter: _WideBake(img, widget.opacity, dpr), id: ('wide', widget.image, widget.opacity, dpr)),
+      child: TvBaked(painter: _WideBake(img, widget.opacity, dpr, flip), id: ('wide', widget.image, widget.opacity, dpr, flip)),
     );
   }
 }
@@ -1879,9 +1880,10 @@ class _WideState extends State<_Wide> {
 /// The picture as big as fits in the 75% box (top-left, its own shape), flipped copies repeated
 /// outward to fill the screen, each starting at an edge like a reflection; then [_MirrorShade] (baked, over them).
 class _WidePainter extends CustomPainter {
-  const _WidePainter(this.image, this.opacity);
+  const _WidePainter(this.image, this.opacity, [this.flip = false]);
   final ui.Image image;
   final double opacity;
+  final bool flip; // the picture mirrored left↔right in its place; its copies flip with it so the edges still meet
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1902,7 +1904,7 @@ class _WidePainter extends CustomPainter {
     for (var j = 0; j < rows; j++) {
       for (var i = 0; i < cols; i++) {
         // Odd places are flipped: each copy mirrors its neighbour at the shared edge.
-        final fx = i.isOdd, fy = j.isOdd;
+        final fx = i.isOdd != flip, fy = j.isOdd;
         canvas.save();
         canvas.translate(i * w + (fx ? w : 0), j * h + (fy ? h : 0));
         if (fx || fy) canvas.scale(fx ? -1 : 1, fy ? -1 : 1);
@@ -1914,23 +1916,24 @@ class _WidePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_WidePainter old) => old.image != image || old.opacity != opacity;
+  bool shouldRepaint(_WidePainter old) => old.image != image || old.opacity != opacity || old.flip != flip;
 }
 
 /// [_WidePainter] then [_MirrorShadeFor]: what [_Wide] bakes.
 class _WideBake extends CustomPainter {
-  const _WideBake(this.image, this.opacity, this.dpr);
+  const _WideBake(this.image, this.opacity, this.dpr, this.flip);
   final ui.Image image;
   final double opacity, dpr;
+  final bool flip;
 
   @override
   void paint(Canvas canvas, Size size) {
-    _WidePainter(image, opacity).paint(canvas, size);
+    _WidePainter(image, opacity, flip).paint(canvas, size);
     _MirrorShadeFor(image.width / image.height, dpr).paint(canvas, size);
   }
 
   @override
-  bool shouldRepaint(_WideBake old) => old.image != image || old.opacity != opacity || old.dpr != dpr;
+  bool shouldRepaint(_WideBake old) => old.image != image || old.opacity != opacity || old.dpr != dpr || old.flip != flip;
 }
 
 /// [_MirrorShade] for a picture of this [aspect] (its size worked out as [_WidePainter] does), so

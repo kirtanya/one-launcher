@@ -39,6 +39,8 @@ const tvSections = <(String, IconData, List<TvOption>)>[
     Icons.wallpaper_rounded,
     [
       TvOption('backdrop', 'Background picture', [('art', 'Artwork'), ('glow', 'Soft glow'), ('off', 'Off')], 'art'),
+      // Most artwork puts its subject on the right, where the rows and column sit: flipped, it faces the open left.
+      TvOption('artFlip', 'Flip picture', [(true, 'On'), (false, 'Off')], true),
       TvOption('dim', 'Background darkness', [(.7, 'Light'), (1.0, 'Medium'), (1.25, 'Strong')], 1.0),
       // How sharp the full-screen picture is (art_quality.dart): sharper = heavier to fetch and decode.
       TvOption('artQuality', 'Picture quality', ArtQuality.levels, 'high'),
@@ -436,7 +438,7 @@ List<(String, IconData, List<TvOption>)> tvSectionsFor(String view) {
 }
 
 /// The options the Google TV view reads (its hero shows Continue watching first).
-const _googleReads = {'backdrop', 'dim', 'artQuality', 'hero', 'clock', 'clock24', 'date', 'rowContinue', 'motion', 'back', 'history', 'remoteMic'};
+const _googleReads = {'backdrop', 'artFlip', 'dim', 'artQuality', 'hero', 'clock', 'clock24', 'date', 'rowContinue', 'motion', 'back', 'history', 'remoteMic'};
 
 const _spotlightNames = {'Streaming apps’ rows': 'Streaming apps’ columns'};
 
