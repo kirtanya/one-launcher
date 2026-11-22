@@ -1592,9 +1592,10 @@ class _TvHomeState extends State<TvHome> {
 /// banner as a soft, out-of-focus wash (drawn tiny and stretched — a free blur).
 /// Each new picture fades in while settling from a slight zoom.
 class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.item, this.glowOnly = false});
+  const _Backdrop({required this.item, this.glowOnly = false, this.cover = false});
   final TvItem? item;
   final bool glowOnly; // Customise → Background picture: Soft glow
+  final bool cover; // the Google TV view: the picture fills the screen edge to edge (no reflected copies)
 
   @override
   Widget build(BuildContext context) {
@@ -1620,7 +1621,7 @@ class _Backdrop extends StatelessWidget {
     final still = TvLook.str('motion') == 'reduced';
     Widget settle(Widget child) => still ? child : _Settle(alignment: _focusPoint, child: child);
     if (it.art != null) {
-      return settle(_Wide(image: it.art!, onError: () => _wash(it)));
+      return settle(_Wide(image: it.art!, cover: cover, onError: () => _wash(it)));
     }
     if (it.image != null) {
       // Customise → Picture quality: the size asked of the host, and how wide it's kept.
@@ -1628,20 +1629,20 @@ class _Backdrop extends StatelessWidget {
       final ready = TvApps.instance.imageNow(src, width: w);
       return FutureBuilder<MemoryImage?>(
         future: ready != null ? Future.value(ready) : TvApps.instance.image(src, width: w),
-        builder: (context, s) => s.data == null ? _wash(it) : settle(_Wide(image: s.data!)),
+        builder: (context, s) => s.data == null ? _wash(it) : settle(_Wide(image: s.data!, cover: cover)),
       );
     }
     // Streaming apps: what's popular on them now, one picture after another (their own art until
     // the first arrives). Other apps: their banner, pre-blurred on the TV into a soft wash.
     if (it.kind == TvKind.app && AppTrending.has(it.package)) {
-      return _TrendingShow(package: it.package, fallback: _appWash(it, settle));
+      return _TrendingShow(package: it.package, cover: cover, fallback: _appWash(it, settle));
     }
     return _appWash(it, settle);
   }
 
   Widget _appWash(TvItem it, Widget Function(Widget) settle) {
     if (it.kind == TvKind.app) {
-      Widget wash(MemoryImage img) => settle(_Wide(image: img, opacity: .75)); // alpha on the images: no full-screen layer
+      Widget wash(MemoryImage img) => settle(_Wide(image: img, opacity: .75, cover: cover)); // alpha on the images: no full-screen layer
       final ready = TvApps.instance.backdropNow(it.package);
       if (ready != null) return wash(ready);
       return FutureBuilder<MemoryImage?>(future: TvApps.instance.backdrop(it.package), builder: (context, s) => s.data == null ? _wash(it) : wash(s.data!));
@@ -1685,7 +1686,8 @@ class _SettleState extends State<_Settle> with SingleTickerProviderStateMixin {
 /// crossfade; the app's own art ([fallback]) until the first one is ready. The next picture
 /// loads while this one shows, and the show only moves on once it's there.
 class _TrendingShow extends StatefulWidget {
-  const _TrendingShow({required this.package, required this.fallback});
+  const _TrendingShow({required this.package, required this.fallback, this.cover = false});
+  final bool cover;
   final String package;
   final Widget fallback;
 
@@ -1791,7 +1793,7 @@ class _TrendingShowState extends State<_TrendingShow> with WidgetsBindingObserve
           : KeyedSubtree(
               key: ValueKey(_i),
               // Still pictures, crossfaded: a slow zoom on each redrew the screen every frame.
-              child: RepaintBoundary(child: _Wide(image: img)),
+              child: RepaintBoundary(child: _Wide(image: img, cover: widget.cover)),
             ),
     );
   }
@@ -1801,10 +1803,11 @@ class _TrendingShowState extends State<_TrendingShow> with WidgetsBindingObserve
 /// right don't cut into it), then the same picture flipped, carrying on from its right edge —
 /// one continuous image, the mirrored part sunk under black so it reads as shade, not a copy.
 class _Wide extends StatefulWidget {
-  const _Wide({required this.image, this.onError, this.opacity = 1});
+  const _Wide({required this.image, this.onError, this.opacity = 1, this.cover = false});
   final ImageProvider image;
   final Widget Function()? onError;
   final double opacity;
+  final bool cover; // fill the whole screen (cropping what doesn't fit), no copies or shade
 
   /// The whole picture as big as fits in 75% of the width and 75% of the height (top-left, its
   /// own shape, nothing cropped), and flipped copies repeated outward to fill the screen: beside
@@ -1872,7 +1875,10 @@ class _WideState extends State<_Wide> {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final flip = TvLook.on('artFlip'); // Customise → Flip picture
     return SizedBox.expand(
-      child: TvBaked(painter: _WideBake(img, widget.opacity, dpr, flip), id: ('wide', widget.image, widget.opacity, dpr, flip)),
+      child: TvBaked(
+        painter: _WideBake(img, widget.opacity, dpr, flip, cover: widget.cover),
+        id: ('wide', widget.image, widget.opacity, dpr, flip, widget.cover),
+      ),
     );
   }
 }
@@ -1880,14 +1886,31 @@ class _WideState extends State<_Wide> {
 /// The picture as big as fits in the 75% box (top-left, its own shape), flipped copies repeated
 /// outward to fill the screen, each starting at an edge like a reflection; then [_MirrorShade] (baked, over them).
 class _WidePainter extends CustomPainter {
-  const _WidePainter(this.image, this.opacity, [this.flip = false]);
+  const _WidePainter(this.image, this.opacity, [this.flip = false, this.cover = false]);
   final ui.Image image;
   final double opacity;
   final bool flip; // the picture mirrored left↔right in its place; its copies flip with it so the edges still meet
+  final bool cover; // one copy filling the screen edge to edge, top kept (heads), sides cropped evenly
 
   @override
   void paint(Canvas canvas, Size size) {
     final aspect = image.width / image.height;
+    if (cover) {
+      final paint = Paint()..filterQuality = FilterQuality.low;
+      if (opacity < 1) paint.color = Color.fromRGBO(0, 0, 0, opacity);
+      final src = Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
+      final fit = applyBoxFit(BoxFit.cover, src.size, size);
+      final from = Alignment.topCenter.inscribe(fit.source, src);
+      canvas.save();
+      canvas.clipRect(Offset.zero & size);
+      if (flip) {
+        canvas.translate(size.width, 0);
+        canvas.scale(-1, 1);
+      }
+      canvas.drawImageRect(image, from, Offset.zero & size, paint);
+      canvas.restore();
+      return;
+    }
     // As big as fits in the 75% box, keeping its shape.
     final bw = size.width * _Wide.share, bh = size.height * _Wide.share;
     final w = math.min(bw, bh * aspect), h = w / aspect;
@@ -1916,24 +1939,24 @@ class _WidePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_WidePainter old) => old.image != image || old.opacity != opacity || old.flip != flip;
+  bool shouldRepaint(_WidePainter old) => old.image != image || old.opacity != opacity || old.flip != flip || old.cover != cover;
 }
 
 /// [_WidePainter] then [_MirrorShadeFor]: what [_Wide] bakes.
 class _WideBake extends CustomPainter {
-  const _WideBake(this.image, this.opacity, this.dpr, this.flip);
+  const _WideBake(this.image, this.opacity, this.dpr, this.flip, {this.cover = false});
   final ui.Image image;
   final double opacity, dpr;
-  final bool flip;
+  final bool flip, cover;
 
   @override
   void paint(Canvas canvas, Size size) {
-    _WidePainter(image, opacity, flip).paint(canvas, size);
-    _MirrorShadeFor(image.width / image.height, dpr).paint(canvas, size);
+    _WidePainter(image, opacity, flip, cover).paint(canvas, size);
+    if (!cover) _MirrorShadeFor(image.width / image.height, dpr).paint(canvas, size);
   }
 
   @override
-  bool shouldRepaint(_WideBake old) => old.image != image || old.opacity != opacity || old.dpr != dpr || old.flip != flip;
+  bool shouldRepaint(_WideBake old) => old.image != image || old.opacity != opacity || old.dpr != dpr || old.flip != flip || old.cover != cover;
 }
 
 /// [_MirrorShade] for a picture of this [aspect] (its size worked out as [_WidePainter] does), so

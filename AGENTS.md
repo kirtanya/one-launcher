@@ -78,6 +78,7 @@ Flutter Android launcher, two flavours from one codebase:
   claude.ai/artifact/SJRv1UZt2X55XkkvCNqEs6.
   Flipped left↔right by default (Customise → Flip picture, `artFlip`): most artwork puts its subject on
   the right, under the rows/column; the picture stays top-left, only its content mirrors, and every copy flips with it.
+  Google TV view: `_Backdrop(cover: true)` → one picture edge to edge (BoxFit.cover, top kept), no copies or mirror shade.
   `io.flutter.embedding.android.ImpellerBackend=opengles` had no effect on Flutter 3.47.
   **Alexa** ("Alexa, ask One TV to search … / to open …"): skill in `alexa/` (Alexa-hosted; setup
   in alexa/README.md) posts to a secret ntfy.sh topic (`./alexa.topic`, gitignored, Gradle →

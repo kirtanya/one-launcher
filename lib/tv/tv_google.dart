@@ -224,7 +224,7 @@ class _GoogleTvState extends State<_GoogleTv> with WidgetsBindingObserver {
             const ColoredBox(color: Color(0xFF000000)),
             // ---- The hero's picture: dims away in the grid ----
             // Full-opacity picture + a fading black overlay (no full-screen opacity layer): same look.
-            if (TvLook.str('backdrop') != 'off') _Backdrop(item: item, glowOnly: TvLook.str('backdrop') == 'glow'),
+            if (TvLook.str('backdrop') != 'off') _Backdrop(item: item, glowOnly: TvLook.str('backdrop') == 'glow', cover: true), // edge to edge
             IgnorePointer(
               child: AnimatedOpacity(
                 opacity: inGrid ? .82 : 0,
