@@ -72,6 +72,13 @@ Flutter Android launcher, two flavours from one codebase:
   crossfade 350 ms, `FilterQuality.low`, image cache 48 MB / 60, media updates rebuild the home only
   when more than the position changed. Sony, Spotlight route (2026-11-06): 14.7 fps p50 66 ms
   before → 32.8 fps p50 17 ms after (cold start ~1.2 s, PSS ~83 MB, 0 frames idle).
+  **Coming back home** must not flash: Android drops a SurfaceView's surface while another app
+  covers the launcher, so home used to show only the wallpaper until Flutter drew again.
+  `MainActivity.keepSurfaceWhileHidden` sets `SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT` (Android 14+)
+  so the last frame is still there. Don't replay the home landing (zoom + dark veil) on resume:
+  over that kept frame it reads as home vanishing and coming back. Check with a Perfetto
+  `android.surfaceflinger.layers` trace: the launcher's `VRI-` and `SurfaceView…(BLAST)` layers
+  must turn visible in the same snapshot.
   **Phone performance** (Pixel 10a, 2026-11-25). Route: `PHONE=<serial> tool/phone_jank.sh <label>`
   (same SurfaceFlinger stats as tv_jank.sh, plus PERF lines and 10 s idle). To find what rebuilds,
   build `--profile --dart-define=TRACE_WIDGETS=true` (every build/layout/paint becomes a timeline

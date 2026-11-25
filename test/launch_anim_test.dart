@@ -7,7 +7,7 @@ import 'package:one_launcher/quick_chips.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('apps open from their icon; landing on return is quick; chips sit above the sheet', (tester) async {
+  testWidgets('apps open from their icon; no landing replay on return; chips sit above the sheet', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.88;
     final launches = <Map>[];
@@ -41,18 +41,17 @@ void main() {
     expect(from[2], closeTo(iconBox.width * 2.88, 3));
     await tester.pumpAndSettle();
 
-    // Back to the launcher after it was hidden: a quick settle-in, done within ~¼ s.
+    // Back to the launcher after it was hidden: no landing replay. The last frame is still on
+    // screen (MainActivity.keepSurfaceWhileHidden), so a zoom + dark veil starting here read as
+    // home vanishing and coming back.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
-    // The landing is a dark veil clearing over the home (cheap: no full-screen fade layer).
     Iterable<ColoredBox> veils() => tester.widgetList<ColoredBox>(find.byType(ColoredBox)).where((b) => b.color.r == 0 && b.color.g == 0 && b.color.b == 0 && b.color.a > .05 && b.color.a < .46);
-    expect(veils(), isNotEmpty, reason: 'landing is playing');
+    expect(veils(), isEmpty, reason: 'no dark veil on return');
     expect(tester.widgetList<Opacity>(find.byType(Opacity)).where((o) => o.opacity < 1 && o.opacity > 0 && o.opacity != .5), isEmpty, reason: 'no full-screen fade layer');
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(veils(), isEmpty, reason: 'finished by ~260 ms');
   });
 }

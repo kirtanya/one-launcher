@@ -662,7 +662,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) _wasHidden = true;
     if (state == AppLifecycleState.resumed && _wasHidden) {
       _wasHidden = false;
-      _land.forward(from: 0);
+      // No landing replay here: the last frame is still on screen when home shows again
+      // (MainActivity.keepSurfaceWhileHidden), so restarting the zoom + dark veil read as home
+      // vanishing and coming back. The system's own close animation is the landing.
       if (_onPanel) todayLanding.play(); // back on the panel: its widgets come in again
     }
     if (state == AppLifecycleState.resumed) {

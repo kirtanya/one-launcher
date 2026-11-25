@@ -96,6 +96,20 @@ class MainActivity : FlutterActivity() {
     // the compositor instead of through an extra GPU copy — the biggest win on slower phones.
     override fun getRenderMode(): RenderMode = RenderMode.surface
 
+    // Coming back home used to flash: Android drops a SurfaceView's surface when another app covers
+    // the launcher, so on return the (transparent) view showed only the wallpaper until Flutter drew
+    // a first frame on a new surface. Android 14+ can keep the surface while the view stays attached,
+    // so the last frame is still there the moment home shows again.
+    private fun keepSurfaceWhileHidden() {
+        if (Build.VERSION.SDK_INT < 34) return
+        fun find(v: android.view.View): android.view.SurfaceView? = when (v) {
+            is android.view.SurfaceView -> v
+            is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
+            else -> null
+        }
+        find(window.decorView)?.setSurfaceLifecycle(android.view.SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "one_launcher/apps")
@@ -286,6 +300,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        keepSurfaceWhileHidden()
         takeOpenRemote(intent)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
