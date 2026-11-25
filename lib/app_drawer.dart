@@ -441,8 +441,10 @@ class AppDrawerState extends State<AppDrawer> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     // Granular lookups: the full MediaQuery would rebuild the whole list on every frame of the
-    // keyboard sliding in; only the bottom spacer below listens to the keyboard.
-    final padding = MediaQuery.paddingOf(context);
+    // keyboard sliding in; only the bottom spacer below listens to the keyboard. viewPadding,
+    // not padding: padding shrinks under the rising keyboard, which rebuilt the whole drawer
+    // (~8 ms a frame on a Pixel 10a) for the first frames of every search open and close.
+    final padding = MediaQuery.viewPaddingOf(context);
     final statusBar = padding.top;
     final prefs = widget.prefs;
     final (apps, folderGroups, top) = _derived();
@@ -731,7 +733,7 @@ class AppDrawerState extends State<AppDrawer> with TickerProviderStateMixin {
                       // Room for the floating search dock (and the keyboard while searching).
                       if (!upward)
                         SliverToBoxAdapter(
-                          child: Builder(builder: (context) => SizedBox(height: MediaQuery.viewInsetsOf(context).bottom + padding.bottom + _dockRoom + DS.s32)),
+                          child: Builder(builder: (context) => SizedBox(height: MediaQuery.viewInsetsOf(context).bottom + MediaQuery.paddingOf(context).bottom + _dockRoom + DS.s32)),
                         ),
                     ],
                   ),

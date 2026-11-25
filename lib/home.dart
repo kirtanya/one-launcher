@@ -1179,17 +1179,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
                                       if (prefs.searchPosition != 'top')
                                         AnimatedBuilder(
                                           animation: Listenable.merge([_reveal, _pull, _pillsIn, SmartHome.instance.state]),
-                                          builder: (context, _) {
+                                          builder: (context, cards) {
                                             final t = _revealed * _pillsIn.value;
                                             final lights = SmartHome.instance.state.value.lights.isNotEmpty;
                                             final pills = RecentSearches.shows(prefs);
                                             final opened = SearchAppsCard.shows(prefs, _apps);
                                             if (t == 0 || !(lights || pills || opened)) return const SizedBox.shrink();
-                                            // Each card rises in with the pull, a little above where it ends up.
-                                            Widget rise(Widget child) => Opacity(
-                                              opacity: Curves.easeOut.transform(t),
-                                              child: Transform.translate(offset: Offset(0, 16 * (1 - t)), child: child),
-                                            );
                                             final mq = MediaQuery.of(context);
                                             return Positioned(
                                               left: 0,
@@ -1201,34 +1196,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
                                                   mainAxisSize: MainAxisSize.min,
                                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                                   children: [
-                                                    if (lights)
+                                                    // Quick lights, then the apps last opened from search: they rise in
+                                                    // together, a little above where they end up. Built once (below, as
+                                                    // [cards]) so the rise only moves them; rebuilding them every frame
+                                                    // made search open late on slower phones.
+                                                    if (lights || opened)
                                                       Opacity(
                                                         opacity: Curves.easeOut.transform(t),
-                                                        child: Transform.translate(
-                                                          offset: Offset(0, 16 * (1 - t)),
-                                                          child: Padding(
-                                                            padding: EdgeInsets.fromLTRB(DS.s16, 0, DS.s16, pills || opened ? DS.s12 : 0),
-                                                            child: Container(
-                                                              padding: const EdgeInsets.symmetric(vertical: DS.s8),
-                                                              decoration: ShapeDecoration(
-                                                                color: DS.card,
-                                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: DS.hairline)),
-                                                              ),
-                                                              child: QuickLights(ink: DS.ink, soft: DS.inkMuted, full: false, onOpen: () {
-                                                                _stopSearch();
-                                                                _openSmart();
-                                                              }),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    // The apps last opened from search, one tap away.
-                                                    if (opened)
-                                                      rise(
-                                                        Padding(
-                                                          padding: EdgeInsets.fromLTRB(DS.s16, 0, DS.s16, pills ? DS.s12 : 0),
-                                                          child: SearchAppsCard(prefs: prefs, apps: _apps, onLaunch: _launch),
-                                                        ),
+                                                        child: Transform.translate(offset: Offset(0, 16 * (1 - t)), child: cards),
                                                       ),
                                                     if (pills) RecentSearchPills(prefs: prefs, progress: t, onPick: _setQuery),
                                                   ],
@@ -1236,6 +1211,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
                                               ),
                                             );
                                           },
+                                          child: ValueListenableBuilder(
+                                            valueListenable: SmartHome.instance.state, // lights found or gone: rebuild the cards
+                                            builder: (context, _, _) {
+                                              final lights = SmartHome.instance.state.value.lights.isNotEmpty;
+                                              final pills = RecentSearches.shows(prefs);
+                                              final opened = SearchAppsCard.shows(prefs, _apps);
+                                              return Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                children: [
+                                                  if (lights)
+                                                    Padding(
+                                                      padding: EdgeInsets.fromLTRB(DS.s16, 0, DS.s16, pills || opened ? DS.s12 : 0),
+                                                      child: Container(
+                                                        padding: const EdgeInsets.symmetric(vertical: DS.s8),
+                                                        decoration: ShapeDecoration(
+                                                          color: DS.card,
+                                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: DS.hairline)),
+                                                        ),
+                                                        child: QuickLights(ink: DS.ink, soft: DS.inkMuted, full: false, onOpen: () {
+                                                          _stopSearch();
+                                                          _openSmart();
+                                                        }),
+                                                      ),
+                                                    ),
+                                                  if (opened)
+                                                    Padding(
+                                                      padding: EdgeInsets.fromLTRB(DS.s16, 0, DS.s16, pills ? DS.s12 : 0),
+                                                      child: SearchAppsCard(prefs: prefs, apps: _apps, onLaunch: _launch),
+                                                    ),
+                                                ],
+                                              );
+                                            },
+                                          ),
                                         ),
 
                                       // ---- Filter pills: once something is typed they take the recent pills' place

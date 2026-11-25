@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -40,6 +41,10 @@ Future<void> main() async {
   final theme = OneTheme(prefs);
   await theme.refreshSystem(); // phone's Material You colours, before the first frame
   if (const bool.fromEnvironment('PERF_LOG')) _logFrameTimes();
+  if (const bool.fromEnvironment('TRACE_WIDGETS')) {
+    // Profile builds only (AGENTS.md, Phone performance): every build / layout / paint as a timeline event.
+    debugProfileBuildsEnabled = debugProfileLayoutsEnabled = debugProfilePaintsEnabled = true;
+  }
   runApp(OneLauncher(prefs: prefs, theme: theme));
 }
 

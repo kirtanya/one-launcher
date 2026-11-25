@@ -578,6 +578,24 @@ class _NavSearchState extends State<_NavSearch> with TickerProviderStateMixin {
     const full = SearchDock.height, inset = _NavBar._inset, gap = _NavBar._gap;
     final n = widget.tabs.length;
     final searchAt = widget.tabs.indexWhere((t) => t.id == 'search');
+    // Built once, not on every frame of the morph: a TextField is a deep subtree (~1-2 ms a
+    // frame on a Pixel 10a). Same instance each frame, so its element and focus are kept.
+    final textField = TextField(
+      controller: widget.controller,
+      focusNode: widget.focus,
+      onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
+      textInputAction: TextInputAction.go,
+      autocorrect: false,
+      enableSuggestions: false,
+      cursorColor: DS.third ? TLcd.text : DS.ink,
+      cursorWidth: DS.third ? 9 : 2, // Tactile: a block cursor, like the display's
+      style: DS.third ? _lcdText : DS.rowTitle.copyWith(fontWeight: FontWeight.w500),
+      decoration: InputDecoration.collapsed(
+        hintText: DS.third ? widget.hint.toUpperCase() : widget.hint,
+        hintStyle: DS.third ? _lcdText.copyWith(color: TLcd.text.withValues(alpha: .5)) : DS.rowSub,
+      ),
+    );
     return LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
@@ -672,22 +690,7 @@ class _NavSearchState extends State<_NavSearch> with TickerProviderStateMixin {
                                   child: Transform.translate(
                                     offset: Offset(_lerp(32, 0, field), 0),
                                     child: Center(
-                                      child: TextField(
-                                        controller: widget.controller,
-                                        focusNode: widget.focus,
-                                        onChanged: widget.onChanged,
-                                        onSubmitted: widget.onSubmitted,
-                                        textInputAction: TextInputAction.go,
-                                        autocorrect: false,
-                                        enableSuggestions: false,
-                                        cursorColor: DS.third ? TLcd.text : DS.ink,
-                                        cursorWidth: DS.third ? 9 : 2, // Tactile: a block cursor, like the display's
-                                        style: DS.third ? _lcdText : DS.rowTitle.copyWith(fontWeight: FontWeight.w500),
-                                        decoration: InputDecoration.collapsed(
-                                          hintText: DS.third ? widget.hint.toUpperCase() : widget.hint,
-                                          hintStyle: DS.third ? _lcdText.copyWith(color: TLcd.text.withValues(alpha: .5)) : DS.rowSub,
-                                        ),
-                                      ),
+                                      child: textField,
                                     ),
                                   ),
                                 ),

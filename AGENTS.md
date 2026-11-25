@@ -72,6 +72,18 @@ Flutter Android launcher, two flavours from one codebase:
   crossfade 350 ms, `FilterQuality.low`, image cache 48 MB / 60, media updates rebuild the home only
   when more than the position changed. Sony, Spotlight route (2026-11-06): 14.7 fps p50 66 ms
   before → 32.8 fps p50 17 ms after (cold start ~1.2 s, PSS ~83 MB, 0 frames idle).
+  **Phone performance** (Pixel 10a, 2026-11-25). Route: `PHONE=<serial> tool/phone_jank.sh <label>`
+  (same SurfaceFlinger stats as tv_jank.sh, plus PERF lines and 10 s idle). To find what rebuilds,
+  build `--profile --dart-define=TRACE_WIDGETS=true` (every build/layout/paint becomes a timeline
+  event; re-sign with the release key to install over it), record with `perfetto ... gfx view -a
+  <pkg>` after `am start ... --ez trace-systrace true`, and query the trace with trace_processor.
+  Jank was all in the search and lights open/close animations, from whole subtrees rebuilt each
+  frame. Rules: read `MediaQuery.viewPaddingOf` (not `paddingOf`) in big widgets, since padding
+  shrinks under the rising keyboard and rebuilt the whole drawer (~8 ms a frame); an
+  AnimatedBuilder's builder only moves/fades a prebuilt `child` (search cards in home.dart, the
+  TextField in the search dock's morph). A third-party accessibility service makes Flutter build
+  semantics every frame (~2.7 ms on the 10a). Before: search open 16.7% and lights 19.4% of frames
+  over 20 ms, lists ~2%.
   **Backdrop picture** (`_Wide`, Cinematic + Spotlight): the whole picture, its own shape, as big as fits
   in 75% × 75% (top-left; posters / 4:3 / 21:9 never cropped) + flipped copies tiled out to fill; `_MirrorShade` darkens them 35%, clear at the picture's edge and
   full 7% of the width out; Spotlight's own shading at 95% (one layer, so the corner isn't darker). Mockup the user tuned:
