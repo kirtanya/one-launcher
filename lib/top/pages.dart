@@ -15,6 +15,7 @@ import '../ui/components.dart';
 import '../ui/ds.dart';
 import '../widgets.dart';
 import 'header_fonts.dart';
+import 'world_clock.dart';
 
 /// A periodic timer that only runs while the launcher is on screen (saves battery and keeps
 /// other apps smooth). Coming back to the launcher fires it once straight away.
@@ -66,12 +67,13 @@ mixin Ticking<W extends StatefulWidget> on State<W> {
 
 /// Shared layout for every page: small label, big condensed figure, then a detail line.
 class _Page extends StatelessWidget {
-  const _Page({required this.label, required this.big, this.detail, this.onTap, this.onTapLabel, this.semantics});
+  const _Page({required this.label, required this.big, this.detail, this.onTap, this.onTapLabel, this.semantics, this.second});
   final String label;
   final String big;
   final Widget? detail;
   final VoidCallback? onTap, onTapLabel;
   final String? semantics;
+  final _Second? second; // the clock's second place, top right
 
   @override
   Widget build(BuildContext context) {
@@ -96,24 +98,53 @@ class _Page extends StatelessWidget {
                     height: tight ? 22 : 32,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: GestureDetector(
-                        onTap: onTapLabel,
-                        child: Text(
-                          label,
-                          style: tight ? DS.wallpaperDate.copyWith(fontSize: 14) : DS.wallpaperDate,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: onTapLabel,
+                              child: Text(
+                                label,
+                                style: tight ? DS.wallpaperDate.copyWith(fontSize: 14) : DS.wallpaperDate,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          if (second != null) ...[
+                            const SizedBox(width: DS.s12),
+                            // The place, level with the date: the two clocks read as two pairs.
+                            Text(
+                              second!.place,
+                              key: const ValueKey('second-clock-place'),
+                              style: (tight ? DS.wallpaperDate.copyWith(fontSize: 14) : DS.wallpaperDate),
+                              maxLines: 1,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
                   Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: Text(big, style: HeaderFontScope.of(context)),
-                      ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FittedBox(
+                              fit: BoxFit.contain,
+                              child: Text(big, style: HeaderFontScope.of(context)),
+                            ),
+                          ),
+                        ),
+                        // The second clock gets at most 3/8 of the width, so it never crowds yours.
+                        if (second != null) ...[
+                          const SizedBox(width: DS.s12),
+                          Expanded(flex: 3, child: _SecondClock(second: second!, tight: tight)),
+                        ],
+                      ],
                     ),
                   ),
                   SizedBox(height: tight ? DS.s4 : DS.s8), // breathing room under the big figure
@@ -161,8 +192,9 @@ String _duration(int ms) {
 // ---- Clock --------------------------------------------------------------------
 
 class ClockPage extends StatefulWidget {
-  const ClockPage({super.key, required this.onTap, required this.onTapDate});
+  const ClockPage({super.key, required this.onTap, required this.onTapDate, this.zone = ''});
   final VoidCallback onTap, onTapDate;
+  final String zone; // Settings → Second clock: another place's time, top right ('' = none)
 
   @override
   State<ClockPage> createState() => _ClockPageState();
@@ -172,25 +204,69 @@ class _ClockPageState extends State<ClockPage> with Ticking {
   static const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+  // The second place's UTC offset (minutes), asked again each hour (daylight saving moves it),
+  // and the phone's own zone, so the home clock can say where it is too.
+  int? _offset;
+  String _asked = '', _here = '';
+
+  void _ask() {
+    final key = '${widget.zone}@${now.hour}';
+    if (widget.zone.isEmpty || key == _asked) return;
+    _asked = key;
+    final zone = widget.zone;
+    () async {
+      final here = _here.isEmpty ? await WorldTime.deviceZone() : _here;
+      final m = await WorldTime.offsets([zone], DateTime.now());
+      if (!mounted || zone != widget.zone) return;
+      setState(() {
+        _here = here;
+        _offset = m[zone];
+      });
+    }();
+  }
+
+  String _hhmm(DateTime t, bool is24) {
+    final h = is24 ? t.hour : (t.hour % 12 == 0 ? 12 : t.hour % 12);
+    return '${h.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  }
+
+  /// The second clock, once its offset is known.
+  _Second? _second(bool is24) {
+    final city = worldCity(widget.zone);
+    if (city == null || _offset == null) return null;
+    final there = now.toUtc().add(Duration(minutes: _offset!));
+    final diff = _offset! - now.timeZoneOffset.inMinutes;
+    final day = dayText(now, there);
+    return _Second(
+      place: city.label,
+      time: _hhmm(there, is24),
+      detail: [?day, offsetText(diff)].join(' · '),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    _ask();
     final is24 = MediaQuery.alwaysUse24HourFormatOf(context);
-    final h = is24 ? now.hour : (now.hour % 12 == 0 ? 12 : now.hour % 12);
-    final time = '${h.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-    if (DS.third) return _lcdClock(time);
+    final time = _hhmm(now, is24);
+    final second = _second(is24);
+    if (DS.third) return _lcdClock(time, second);
+    // Two clocks: the home one says where it is too, so neither is a guess.
+    final here = second == null ? '' : WorldTime.localName(_here);
     // The date is the label (tap → Calendar); the time is the big figure (tap → Clock).
     return _Page(
-      label: '${_days[now.weekday - 1]}, ${now.day} ${_months[now.month - 1]}',
+      label: '${_days[now.weekday - 1]}, ${now.day} ${_months[now.month - 1]}${here.isEmpty ? '' : ' · $here'}',
       big: time,
       onTap: widget.onTap,
       onTapLabel: widget.onTapDate,
-      semantics: 'Time $time. Opens Clock',
+      semantics: second == null ? 'Time $time. Opens Clock' : 'Time $time${here.isEmpty ? '' : ' in $here'}. ${second.place} ${second.time}, ${second.detail}. Opens Clock',
+      second: second,
     );
   }
 
   /// Tactile: the clock on a backlit dot-matrix display — date above (tap → Calendar), the time
   /// big (tap → Clock), sized to the space.
-  Widget _lcdClock(String time) {
+  Widget _lcdClock(String time, _Second? second) {
     final date = '${_days[now.weekday - 1].substring(0, 3)} ${now.day} ${_months[now.month - 1]}';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: DS.s8, vertical: DS.s8),
@@ -203,7 +279,7 @@ class _ClockPageState extends State<ClockPage> with Ticking {
           return Align(
             alignment: Alignment.centerLeft,
             child: Semantics(
-              label: 'Time $time, $date. Opens Clock',
+              label: 'Time $time, $date${second == null ? '' : '. ${second.place} ${second.time}'}. Opens Clock',
               child: TLcd(
                 radius: 18,
                 padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
@@ -220,6 +296,10 @@ class _ClockPageState extends State<ClockPage> with Ticking {
                       onTap: widget.onTap,
                       child: DotMatrix(time, dot: d, color: TLcd.text),
                     ),
+                    if (second != null && c.maxHeight >= 150) ...[
+                      SizedBox(height: d * 1.2),
+                      DotMatrix('${second.place.toUpperCase()} ${second.time}', dot: 2.6, color: TLcd.text),
+                    ],
                   ],
                 ),
               ),
@@ -227,6 +307,51 @@ class _ClockPageState extends State<ClockPage> with Ticking {
           );
         },
       ),
+    );
+  }
+}
+
+/// The clock's second place: name, time, and how it differs ("Yesterday · −10h 30m").
+class _Second {
+  const _Second({required this.place, required this.time, required this.detail});
+  final String place, time, detail;
+}
+
+/// The second clock under its place name, top right: a smaller figure in the same font, so it
+/// reads as secondary, with the difference under it.
+class _SecondClock extends StatelessWidget {
+  const _SecondClock({required this.second, required this.tight});
+  final _Second second;
+  final bool tight;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        final fig = c.maxHeight * (tight ? .6 : .42);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            SizedBox(
+              height: fig,
+              width: c.maxWidth,
+              child: FittedBox(
+                fit: BoxFit.contain,
+                alignment: Alignment.topRight,
+                child: Text(second.time, key: const ValueKey('second-clock-time'), style: HeaderFontScope.of(context)),
+              ),
+            ),
+            if (!tight) ...[
+              const SizedBox(height: DS.s4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(second.detail, style: DS.wallpaperDate.copyWith(fontSize: 14), maxLines: 1),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -531,6 +656,7 @@ class AppWidgetPage extends StatelessWidget {
         viewType: 'one_launcher/appwidget',
         creationParams: {'id': widgetId},
         creationParamsCodec: const StandardMessageCodec(),
+        gestureRecognizers: appWidgetGestures,
       ),
     );
   }

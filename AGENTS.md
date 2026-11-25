@@ -72,6 +72,11 @@ Flutter Android launcher, two flavours from one codebase:
   crossfade 350 ms, `FilterQuality.low`, image cache 48 MB / 60, media updates rebuild the home only
   when more than the position changed. Sony, Spotlight route (2026-11-06): 14.7 fps p50 66 ms
   before → 32.8 fps p50 17 ms after (cold start ~1.2 s, PSS ~83 MB, 0 frames idle).
+  **App widgets scroll inside**: every `AndroidView` of `one_launcher/appwidget` (top page, today panel, Pixel home)
+  passes `gestureRecognizers: appWidgetGestures` (widgets.dart, a vertical drag), or the page around it takes every
+  up/down drag and a calendar/list widget can't scroll. **Installing an update resets the default home** on the Pixels
+  (the chooser shows): put it back with `adb shell cmd package set-home-activity com.kirtanya.one_launcher/.MainActivity`,
+  never by tapping the chooser.
   **Coming back home** must not flash: Android drops a SurfaceView's surface while another app
   covers the launcher, so home used to show only the wallpaper until Flutter drew again.
   `MainActivity.keepSurfaceWhileHidden` sets `SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT` (Android 14+)
@@ -291,6 +296,11 @@ Docs: `docs/DESIGN_LANGUAGES.md`, `docs/DESIGN_STYLE.md` (Classic),
 - `notifications/`: `notification_center.dart` (model, `NotifTier` priority rules, channel),
   `notifications_page.dart` (centre UI; temporary bell tab). Work-profile notifications are
   blocked by the org's policy (`permittedNotificationListeners=[]`); don't try to bypass it.
+- `top/world_clock.dart`: **Second clock** (Settings → Top of home → Second clock, `Prefs.worldClock` = a zone id, '' off).
+  `worldCities` (label = country if it has one zone, else city) + `WorldTime` (channel `zoneId` / `zoneOffsets` in
+  MainActivity: Android's tz data, so daylight saving is right; falls back to standard offsets). `ClockPage(zone:)` shows it
+  top right of the clock: place level with the date, a smaller figure (≤ 3/8 of the width), "Yesterday · −10h 30m" under it;
+  the home date gains " · <your place>" so both clocks are labelled. Tactile: one dot-matrix line. Test: `test/world_clock_test.dart`.
 - `top/now_page.dart`: the **Now page**, always page 0 of the top carousel (home opens on page 1).
   Reads the system from notifications (music via `Apps.media` for now); `NowStage` in home hides the
   wallpaper edge to edge (the cover art itself, no thumbnail) and dissolves with `nowAway`. Its tune button sets

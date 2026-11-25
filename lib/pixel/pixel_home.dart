@@ -11,6 +11,7 @@ import '../apps.dart';
 import '../photo_wallpaper.dart';
 import '../prefs.dart';
 import '../sheets.dart';
+import '../widgets.dart' show appWidgetGestures;
 import '../tiles/today_panel.dart';
 import '../ui/photo_file.dart';
 import '../ui/theme.dart';
@@ -1235,6 +1236,7 @@ class _PixelHomeState extends State<PixelHome>
         viewType: 'one_launcher/appwidget',
         creationParams: {'id': id},
         creationParamsCodec: const StandardMessageCodec(),
+        gestureRecognizers: appWidgetGestures,
       );
     }
     // TODO: drag / resize hosted widgets; for now long-press removes.

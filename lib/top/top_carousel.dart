@@ -77,7 +77,7 @@ class _TopCarouselState extends State<TopCarousel> {
     'tv_remote' => TvRemotePage(prefs: widget.prefs),
     'blank' => const SizedBox.expand(), // only the wallpaper
     _ when id.startsWith('widget:') => AppWidgetPage(widgetId: int.parse(id.substring(7)), label: widget.prefs.widgetLabels[id] ?? 'Widget'),
-    _ => ClockPage(onTap: widget.onTapClock, onTapDate: widget.onTapDate),
+    _ => ClockPage(onTap: widget.onTapClock, onTapDate: widget.onTapDate, zone: widget.prefs.worldClock),
   };
 
   @override

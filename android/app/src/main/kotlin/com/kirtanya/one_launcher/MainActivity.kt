@@ -129,6 +129,13 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 // The remote opened from the Quick Settings tile / notification before Flutter listened.
                 "takeOpenRemote" -> result.success(openRemotePending.also { openRemotePending = false })
+                // Second clock (top of home): the phone's own zone, and other zones' UTC offsets in
+                // minutes at a moment (Android's tz data knows daylight saving; Dart has none).
+                "zoneId" -> result.success(java.util.TimeZone.getDefault().id)
+                "zoneOffsets" -> {
+                    val at = call.argument<Number>("at")?.toLong() ?: System.currentTimeMillis()
+                    result.success((call.argument<List<String>>("zones") ?: emptyList()).associateWith { java.util.TimeZone.getTimeZone(it).getOffset(at) / 60000 })
+                }
                 // First-run pins for the green card: this phone's own dialer, WhatsApp, its SMS app,
                 // Chrome. Dialer and SMS differ per maker (Google, Samsung…), so ask Android which.
                 "defaultPins" -> {

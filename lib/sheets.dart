@@ -24,6 +24,7 @@ import 'tiles/day_line.dart' show showDaySlots;
 import 'tiles/today_panel.dart' show openToday;
 import 'remote_sheet.dart';
 import 'top/header_fonts.dart';
+import 'top/world_clock.dart';
 import 'ui/palette.dart';
 import 'ui/theme.dart';
 import 'top/top_widgets.dart';
@@ -633,6 +634,7 @@ Future<Object?> showCustomiseTop(BuildContext context, {required Prefs prefs, bo
                 preset?.$1 ?? 'Custom · weight ${w0.round()}, width ${wd0.round()}',
                 () => _showClockStyle(ctx, prefs: prefs),
               ),
+              _NavRow(Icons.public_rounded, 'Second clock', _worldClockSummary(prefs), () => showWorldClockPicker(ctx, prefs: prefs)),
             ]),
             _Group('Around it', [
               _NavRow(
@@ -656,6 +658,103 @@ Future<Object?> showCustomiseTop(BuildContext context, {required Prefs prefs, bo
     ),
   );
   return r;
+}
+
+String _worldClockSummary(Prefs prefs) {
+  final c = worldCity(prefs.worldClock);
+  return c == null ? 'Off · only your time' : '${c.label} · top right of the clock';
+}
+
+/// Top of home → Second clock: another place's time beside the clock. Each row shows that
+/// place's time now, so you can pick by what you see.
+Future<void> showWorldClockPicker(BuildContext context, {required Prefs prefs}) async {
+  final offsets = WorldTime.offsets(worldCities.map((c) => c.zone), DateTime.now()); // once, not per keystroke
+  var query = '';
+  await showOneSheetWith(
+    context,
+    scrollable: false, // scrolls its own list
+    keyboard: true,
+    height: MediaQuery.sizeOf(context).height * .85,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setQuery) => FutureBuilder<Map<String, int>>(
+        future: offsets,
+        builder: (ctx, snap) {
+          final now = DateTime.now();
+          final is24 = MediaQuery.alwaysUse24HourFormatOf(ctx);
+          String at(WorldCity c) {
+            final m = snap.data?[c.zone];
+            if (m == null) return c.place;
+            final t = now.toUtc().add(Duration(minutes: m));
+            final h = is24 ? t.hour : (t.hour % 12 == 0 ? 12 : t.hour % 12);
+            final day = dayText(now, t);
+            return '${c.place} · ${h.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}${day == null ? '' : ' ${day.toLowerCase()}'}';
+          }
+
+          final list = [for (final c in worldCities) if (matchesQuery(query, [c.label, c.place, c.zone])) c];
+          Widget row(String zone, String title, String sub) {
+            final on = prefs.worldClock == zone;
+            return InkWell(
+              key: ValueKey('world-clock:$zone'),
+              onTap: () async {
+                HapticFeedback.selectionClick();
+                await prefs.setWorldClock(zone);
+                if (ctx.mounted) Navigator.of(ctx).maybePop();
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(DS.s24, DS.s8, DS.s16, DS.s8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title, style: DS.rowTitle.copyWith(fontWeight: on ? FontWeight.w600 : FontWeight.w500)),
+                            const SizedBox(height: 2),
+                            Text(sub, style: DS.rowSub.copyWith(fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ],
+                        ),
+                      ),
+                      if (on) Icon(Icons.check_rounded, color: DS.ink, size: 22),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(DS.s24, 0, DS.s24, DS.s8),
+                child: SheetHeader(title: 'Second clock', subtitle: 'Another place’s time, top right of the clock'),
+              ),
+              SheetSearchField(hint: 'Search countries or cities', onChanged: (q) => setQuery(() => query = q)),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  children: [
+                    if (query.trim().isEmpty) row('', 'Off', 'Only your own time'),
+                    for (final c in list) row(c.zone, c.label, at(c)),
+                    if (list.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(DS.s24),
+                        child: Text('No places match “${query.trim()}”.', style: DS.rowSub),
+                      ),
+                    const SizedBox(height: DS.s16),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 /// Top of home → Clock style (2nd level): presets + weight / width / slant, live on the clock.
@@ -1762,6 +1861,15 @@ Future<void> showSettingsSheet(BuildContext context, {required Prefs prefs, requ
         tiles ? '$preset · Classic home’s clock (Start’s is in Home view)' : preset,
         keywords: 'font weight width slant roundness rounded outline',
         open: (c) => _showClockStyle(c, prefs: prefs),
+      ),
+      _Setting(
+        home,
+        'Top of home',
+        Icons.public_rounded,
+        'Second clock',
+        _worldClockSummary(prefs),
+        keywords: 'world clock time zone another country city new york china london dubai',
+        open: (c) => showWorldClockPicker(c, prefs: prefs),
       ),
       _Setting(
         home,

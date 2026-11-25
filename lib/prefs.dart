@@ -251,6 +251,14 @@ class Prefs extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Clock → Second clock: another place's time beside the clock (a zone id from
+  /// `worldCities`, e.g. America/New_York); '' = off.
+  String get worldClock => _sp.getString('worldClock') ?? '';
+  Future<void> setWorldClock(String zone) async {
+    await _sp.setString('worldClock', zone);
+    notifyListeners();
+  }
+
   /// The Tiles view's clock tile has its own style (same axes), saved apart from the classic clock.
   double get tileClockWeight => _sp.getDouble('tileClockWeight') ?? 300;
   double get tileClockWidth => _sp.getDouble('tileClockWidth') ?? 60;

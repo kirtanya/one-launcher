@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'apps.dart';
@@ -757,3 +758,11 @@ class _WithTextControllerState extends State<WithTextController> {
   @override
   Widget build(BuildContext context) => widget.builder(context, _c);
 }
+
+/// Gestures an app widget (Android's AndroidView) takes for itself. Without them the page around it
+/// (today panel, Pixel home, top carousel) claims every up/down drag, so a calendar or list widget
+/// couldn't scroll inside. A vertical drag that starts on the widget is the widget's; sideways
+/// swipes and long-presses stay with the launcher.
+final Set<Factory<OneSequenceGestureRecognizer>> appWidgetGestures = {
+  Factory<OneSequenceGestureRecognizer>(VerticalDragGestureRecognizer.new),
+};

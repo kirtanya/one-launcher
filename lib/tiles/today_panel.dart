@@ -1905,6 +1905,7 @@ class _AppWidgetView extends StatelessWidget {
       viewType: 'one_launcher/appwidget',
       creationParams: {'id': id},
       creationParamsCodec: const StandardMessageCodec(),
+      gestureRecognizers: appWidgetGestures,
     );
   }
 }
