@@ -40,6 +40,12 @@ Flutter Android launcher, two flavours from one codebase:
   **Tiles** (`tv/tv_tiles.dart`, homeView 'tiles'): Metro Start packed column by column, scrolls sideways.
   "Rows of tiles" sets the tile SIZE; `tvTilesFit` packs into fewer rows when that many would leave the
   screen's right side empty (never below the tallest tile). Test: `test/tv_tiles_fit_test.dart`.
+  Tiles draw through `TvTileSurface` (NOT the phone's `TileSurface`, which clips each tile and blurs
+  Glass): the fill / Glass tint, edge and sheen are one baked rounded picture (`_RoundFill`), pictures
+  are `TvRoundImage`, shading `_shade`; Glass frost is off on TV; no perspective transform unless tilted.
+  Background "Focused artwork" (`TvArtWash`): 350 ms crossfade, 450 ms settle, bilinear, dim + both
+  shadings one baked layer (`_WashShade`). R4 Tiles route (2026-11-28): raster p50 ~19 → ~10 ms,
+  SF p50 33 → 16 ms, frames over 33 ms 32% → 17%; held-key moves still ~20 ms raster.
   **Quick settings — PARKED** (user, 2026-11-06: "don't delete, might use it elsewhere"):
   `tv/tv_quick_settings.dart` + `QuickSettings.kt` (Sony-style bottom band, picker grows up out of an
   item; volume/mute, sleep timer → `SleepTimerReceiver`, screensaver, inputs, network, Bluetooth,

@@ -9,7 +9,6 @@ import 'package:one_launcher/apps.dart';
 import 'package:one_launcher/main_tv.dart';
 import 'package:one_launcher/prefs.dart';
 import 'package:one_launcher/tiles/landing.dart' show Landed;
-import 'package:one_launcher/tiles/tiles_home.dart' show TileSurface;
 import 'package:one_launcher/tv/tv_apps.dart';
 import 'package:one_launcher/tv/tv_metro.dart';
 import 'package:one_launcher/tv/tv_settings.dart';
@@ -62,7 +61,7 @@ Future<Prefs> _start(WidgetTester tester, [Map<String, Object> initial = const {
 String _screen() => RendererBinding.instance.renderViews.first.toStringDeep();
 
 /// Fills of every tile-shaped surface on screen (tiles, quick actions, resume cards, top bar).
-Set<int> _fills(WidgetTester t) => {for (final s in t.widgetList<TileSurface>(find.byType(TileSurface))) s.colour.withValues(alpha: 1).toARGB32()};
+Set<int> _fills(WidgetTester t) => {for (final s in t.widgetList<TvTileSurface>(find.byType(TvTileSurface))) s.colour.withValues(alpha: 1).toARGB32()};
 
 /// Anything drawn with rounded corners or as a circle (Tiles with square corners: there must be none).
 List<String> _rounded(WidgetTester tester) {

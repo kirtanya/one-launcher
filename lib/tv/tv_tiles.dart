@@ -627,7 +627,7 @@ class TvTilesStartState extends State<TvTilesStart> {
         // picture: what you're watching; nothing at all: the accent glow.
         final art = _focusArt ?? widget.resume?.art ?? widget.resumeCards.map((r) => r.info.art).nonNulls.firstOrNull;
         return AnimatedSwitcher(
-          duration: TvLook.anim(const Duration(milliseconds: 700)),
+          duration: TvLook.anim(const Duration(milliseconds: 350)), // two full-screen pictures blend meanwhile: keep it short (as Spotlight)
           switchInCurve: Curves.easeOut,
           switchOutCurve: Curves.easeIn,
           layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
@@ -849,7 +849,7 @@ class TvTilesStartState extends State<TvTilesStart> {
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(prefs.tileRadius), boxShadow: _shadow(f)),
         foregroundDecoration: TvMetro.frame(f, width: 2, r: prefs.tileRadius),
         child: ExcludeFocus(
-          child: TileSurface(
+          child: TvTileSurface(
             colour: TvMetro.tileFill,
             prefs: prefs,
             onTap: a.onSelect,
@@ -895,12 +895,12 @@ class TvTilesStartState extends State<TvTilesStart> {
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(prefs.tileRadius), boxShadow: _shadow(f)),
         foregroundDecoration: TvMetro.frame(f, r: prefs.tileRadius),
         child: ExcludeFocus(
-          child: TileSurface(
+          child: TvTileSurface(
             colour: TvMetro.tileFill,
             prefs: prefs,
             onTap: r.onSelect,
             // Live tiles: only the one that's playing flips.
-            child: _ResumeFace(info: r.info, live: prefs.fx('live') && r.info.playing && TvLook.str('motion') != 'reduced', names: true),
+            child: _ResumeFace(info: r.info, live: prefs.fx('live') && r.info.playing && TvLook.str('motion') != 'reduced', names: true, radius: prefs.tileRadius),
           ),
         ),
       ),
@@ -919,7 +919,7 @@ class TvTilesStartState extends State<TvTilesStart> {
         final radius = BorderRadius.circular(prefs.tileRadius);
         // ExcludeFocus: the surface's own tap target must not catch the remote's focus.
         Widget tile = ExcludeFocus(
-          child: TileSurface(colour: _colour(t, index), prefs: prefs, onTap: () => _open(t), child: _face(t, app)),
+          child: TvTileSurface(colour: _colour(t, index), prefs: prefs, onTap: () => _open(t), child: _face(t, app)),
         );
         // Focus: Metro's frame (Customise → Tiles → Focus / Focus colour), a small lift, and
         // (Tilt on focus) a slight lean. Moving: always the white frame.
@@ -936,10 +936,13 @@ class TvTilesStartState extends State<TvTilesStart> {
         final tilt = f && prefs.fx('tilt') && TvLook.str('motion') != 'reduced';
         return Transform(
           alignment: Alignment.center,
-          transform: Matrix4.identity()
-            ..setEntry(3, 2, .0012)
-            ..rotateY(tilt ? -.018 : 0)
-            ..rotateX(tilt ? .01 : 0),
+          // Not tilted: identity, so no transform layer (a perspective one on every tile cost raster).
+          transform: tilt
+              ? (Matrix4.identity()
+                  ..setEntry(3, 2, .0012)
+                  ..rotateY(-.018)
+                  ..rotateX(.01))
+              : Matrix4.identity(),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -1013,7 +1016,7 @@ class TvTilesStartState extends State<TvTilesStart> {
         };
         return _ClockFace(prefs: prefs, date: date);
       case 'resume':
-        return _ResumeFace(info: widget.resume, live: prefs.fx('live') && TvLook.str('motion') != 'reduced', names: names);
+        return _ResumeFace(info: widget.resume, live: prefs.fx('live') && TvLook.str('motion') != 'reduced', names: names, radius: prefs.tileRadius);
       case 'allapps':
         return Stack(
           fit: StackFit.expand,
@@ -1045,16 +1048,17 @@ class TvTilesStartState extends State<TvTilesStart> {
       return Stack(
         fit: StackFit.expand,
         children: [
-          _slotImage(banner.image, fit: BoxFit.cover),
+          _slotImage(banner.image, fit: BoxFit.cover, radius: prefs.tileRadius),
           if (names)
             Positioned.fill(
-              child: TvBaked.gradient(
+              child: _shade(
                 LinearGradient(
                   begin: top ? Alignment.bottomCenter : Alignment.topCenter,
                   end: top ? Alignment.topCenter : Alignment.bottomCenter,
                   colors: const [Color(0x00000000), Color(0x99000000)],
                   stops: const [.55, 1],
                 ),
+                prefs.tileRadius,
               ),
             ),
           if (names) _label(app.label),
@@ -1169,9 +1173,10 @@ class _ClockFaceState extends State<_ClockFace> {
 /// The Resume tile: artwork, title, app and progress of what's playing / paused (or the
 /// latest from your history). Live tiles on: it flips between the artwork and the details.
 class _ResumeFace extends StatefulWidget {
-  const _ResumeFace({required this.info, required this.live, required this.names});
+  const _ResumeFace({required this.info, required this.live, required this.names, required this.radius});
   final TvResumeInfo? info;
   final bool live, names;
+  final double radius; // the tile corners, for the artwork
 
   @override
   State<_ResumeFace> createState() => _ResumeFaceState();
@@ -1263,15 +1268,16 @@ class _ResumeFaceState extends State<_ResumeFace> with WidgetsBindingObserver {
         : Stack(
             fit: StackFit.expand,
             children: [
-              _slotImage(i.art!, fit: BoxFit.cover),
+              _slotImage(i.art!, fit: BoxFit.cover, radius: widget.radius),
               Positioned.fill(
-                child: TvBaked.gradient(
+                child: _shade(
                   const LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [Color(0x00000000), Color(0xB3000000)],
                     stops: [.35, 1],
                   ),
+                  widget.radius,
                 ),
               ),
               details,
@@ -1326,7 +1332,7 @@ class TvTileButton extends StatelessWidget {
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(prefs.tileRadius), boxShadow: TvMetro.glow(f)),
           foregroundDecoration: TvMetro.frame(f, width: 2, r: prefs.tileRadius),
           child: ExcludeFocus(
-            child: TileSurface(
+            child: TvTileSurface(
               colour: TvMetro.tileFill,
               prefs: prefs,
               onTap: onSelect,
@@ -1357,7 +1363,7 @@ class TvTileButton extends StatelessWidget {
 
 /// A picture as a background: softened (drawn tiny and stretched — a cheap, steady blur that
 /// costs nothing per frame), dimmed, and darker towards the bottom and left where the title,
-/// headings and tile names sit. Settles from a slight zoom as it fades in.
+/// headings and tile names sit. Settles from a slight zoom (450 ms) as it fades in (350 ms).
 class TvArtWash extends StatelessWidget {
   const TvArtWash({super.key, required this.art});
   final ImageProvider art;
@@ -1368,47 +1374,144 @@ class TvArtWash extends StatelessWidget {
     children: [
       TweenAnimationBuilder<double>(
         tween: Tween(begin: TvLook.str('motion') == 'reduced' ? 1.1 : 1.18, end: 1.1),
-        duration: const Duration(milliseconds: 1800),
+        // 450 ms then still (as Spotlight's settle): 1.8 s redrew the full screen after every focus move.
+        duration: const Duration(milliseconds: 450),
         curve: Curves.easeOutCubic,
         builder: (context, s, child) => Transform.scale(scale: s, child: child),
         child: Image(
           image: ResizeImage(art, width: 64, policy: ResizeImagePolicy.fit),
           fit: BoxFit.cover,
-          filterQuality: FilterQuality.high,
+          // Bilinear: the picture is a soft wash anyway, and the TV's GPU does cubic sampling of a
+          // full-screen stretch every frame for nothing.
+          filterQuality: FilterQuality.medium,
           gaplessPlayback: true,
         ),
       ),
-      const ColoredBox(color: Color(0x8C000000)),
-      Positioned.fill(
-        child: TvBaked.gradient(
-          const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x66000000), Color(0x00000000), Color(0xB3000000)],
-            stops: [0, .35, 1],
-          ),
-        ),
-      ),
-      Positioned.fill(
-        child: TvBaked.gradient(const LinearGradient(colors: [Color(0x80000000), Color(0x00000000)], stops: [0, .5])),
-      ),
+      // The dim and both shadings as ONE baked full-screen picture (was three full-screen layers:
+      // on the TV's Mali each costs raster every frame).
+      const Positioned.fill(child: TvBaked(painter: _WashShade(), id: 'artWashShade')),
     ],
   );
+}
+
+/// [TvArtWash]'s dim + darker-to-the-bottom + darker-to-the-left, painted in one go.
+class _WashShade extends CustomPainter {
+  const _WashShade();
+
+  static const _down = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0x66000000), Color(0x00000000), Color(0xB3000000)],
+    stops: [0, .35, 1],
+  );
+  static const _left = LinearGradient(colors: [Color(0x80000000), Color(0x00000000)], stops: [0, .5]);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = Offset.zero & size;
+    canvas.drawRect(box, Paint()..color = const Color(0x8C000000));
+    canvas.drawRect(box, Paint()..shader = _down.createShader(box));
+    canvas.drawRect(box, Paint()..shader = _left.createShader(box));
+  }
+
+  @override
+  bool shouldRepaint(_WashShade o) => false;
 }
 
 /// An image decoded at its slot's physical size (not the artwork's full size): logical slot ×
 /// devicePixelRatio, `fit` policy, never upscaled. Cover slots may be taller than the art is
 /// wide, so the decode width covers a 16:9 picture filling the slot's height too.
-Widget _slotImage(ImageProvider p, {BoxFit? fit}) => LayoutBuilder(
+Widget _slotImage(ImageProvider p, {BoxFit? fit, double radius = 0}) => LayoutBuilder(
   builder: (context, k) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final ok = k.hasBoundedWidth && k.hasBoundedHeight && k.maxWidth > 0 && k.maxHeight > 0;
     final w = ok ? math.max(k.maxWidth, fit == BoxFit.cover ? k.maxHeight * 16 / 9 : 0.0) : 960.0;
+    final sized = ResizeImage(p, width: math.max(1, (w * dpr).round()), policy: ResizeImagePolicy.fit);
+    // Round corners: one rounded rect filled with the picture, never a clip.
+    if (radius > 0) return TvRoundImage(image: sized, radius: radius, fit: fit ?? BoxFit.contain);
     return Image(
-      image: ResizeImage(p, width: math.max(1, (w * dpr).round()), policy: ResizeImagePolicy.fit),
+      image: sized,
       fit: fit,
       filterQuality: FilterQuality.low,
       gaplessPlayback: true,
     );
   },
 );
+
+/// A shading gradient over a tile's picture, baked, with the tile's corners (no clip).
+Widget _shade(Gradient g, double radius) => radius <= 0 ? TvBaked.gradient(g) : TvBaked(painter: _RoundFill(radius, gradient: g), id: ('shade', g, radius));
+
+/// The TV's tile surface: [TileSurface]'s look (the colour, or Glass: tint, bright edge, sheen; the
+/// tile corners) baked into ONE rounded picture, the content drawn over it. No clip and no blur:
+/// on the TV's Mali each costs ~10 ms a frame (AGENTS.md, TV performance), so Glass frost is off.
+class TvTileSurface extends StatelessWidget {
+  const TvTileSurface({super.key, required this.colour, required this.prefs, required this.onTap, required this.child});
+  final Color colour;
+  final Prefs prefs;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = prefs.tileStyle == 'glass';
+    final fill = _RoundFill(
+      prefs.tileRadius,
+      colour: glass ? colour.withValues(alpha: prefs.glassTint) : colour,
+      edge: glass && prefs.glassEdge,
+      sheen: glass && prefs.glassSheen,
+    );
+    return Material(
+      type: MaterialType.transparency, // text styles, nothing drawn, no clip
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            Positioned.fill(child: TvBaked(painter: fill, id: fill.id)),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A rounded rect: a colour and / or a gradient, Glass's sheen and bright edge.
+class _RoundFill extends CustomPainter {
+  const _RoundFill(this.radius, {this.colour, this.gradient, this.edge = false, this.sheen = false});
+  final double radius;
+  final Color? colour;
+  final Gradient? gradient;
+  final bool edge, sheen;
+
+  Object get id => ('roundFill', radius, colour, gradient, edge, sheen);
+
+  static const _sheen = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0x38FFFFFF), Color(0x00FFFFFF), Color(0x00FFFFFF), Color(0x14FFFFFF)],
+    stops: [0, .45, .75, 1],
+  );
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = Offset.zero & size;
+    final r = RRect.fromRectAndRadius(box, Radius.circular(radius));
+    if (colour != null) canvas.drawRRect(r, Paint()..color = colour!);
+    if (gradient != null) canvas.drawRRect(r, Paint()..shader = gradient!.createShader(box));
+    if (sheen) canvas.drawRRect(r, Paint()..shader = _sheen.createShader(box));
+    if (edge) {
+      canvas.drawRRect(
+        r.deflate(.5),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = const Color(0x59FFFFFF),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RoundFill o) => o.id != id;
+}
