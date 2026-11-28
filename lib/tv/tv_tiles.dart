@@ -136,6 +136,24 @@ List<(TileSpec, int, int)> packTvTiles(List<TileSpec> tiles, int rows) {
   return out;
 }
 
+/// Columns the packed grid covers.
+int tvTilesCols(List<(TileSpec, int, int)> placed, int rows) =>
+    placed.fold<int>(0, (m, p) => math.max(m, p.$2 + _span(p.$1, rows).$1));
+
+/// Rows to pack into: [sizeRows] (Customise → Tiles → Rows of tiles) sets the tile size; when
+/// that many rows don't reach across the screen's [across] columns, the most rows that do (or,
+/// if none do, the fewest). Never below the tallest tile, so big tiles keep their shape.
+(int, List<(TileSpec, int, int)>) tvTilesFit(List<TileSpec> tiles, int sizeRows, int across) {
+  var best = (sizeRows, packTvTiles(tiles, sizeRows));
+  if (across <= 0 || tvTilesCols(best.$2, sizeRows) >= across) return best;
+  final tallest = tiles.fold<int>(1, (m, t) => math.max(m, math.min(t.span.$2, sizeRows)));
+  for (var r = sizeRows - 1; r >= tallest; r--) {
+    best = (r, packTvTiles(tiles, r));
+    if (tvTilesCols(best.$2, r) >= across) break;
+  }
+  return best;
+}
+
 // ---- The Start screen ---------------------------------------------------------------
 
 /// One Launcher TV in the Tiles design language (Customise → Home screen → Home view):
@@ -658,12 +676,8 @@ class TvTilesStartState extends State<TvTilesStart> {
       builder: (context, _) {
         TvLook.read(prefs);
         final tiles = tvTiles(prefs, widget.apps);
-        final rows = TvLook.number('tileRows').round();
-        final placed = packTvTiles(tiles, rows);
-        _placed = placed;
-        _rows = rows;
+        final sizeRows = TvLook.number('tileRows').round(); // sets the tile size
         final index = {for (final (i, t) in tiles.indexed) t.id: i};
-        final cols = placed.fold<int>(0, (m, p) => math.max(m, p.$2 + _span(p.$1, rows).$1));
         final gap = TvLook.number('tileGap');
         final heads = TvLook.str('tileHeadings') != 'off';
         final title = _heading();
@@ -688,7 +702,14 @@ class TvTilesStartState extends State<TvTilesStart> {
                 gridGap +
                 (stacked ? headH : 0);
             final gridH = c.maxHeight - (stacked ? TvDS.safe.top + headH : _gridTop) - TvDS.safe.bottom;
-            final unit = (gridH - (rows - 1) * gap) / rows;
+            final unit = (gridH - (sizeRows - 1) * gap) / sizeRows;
+            // Small tiles and not many of them: fewer rows, so they spread across the screen
+            // instead of leaving its right side empty.
+            final across = ((c.maxWidth - TvDS.safe.left * 2 + gap) / (unit + gap)).floor();
+            final (rows, placed) = tvTilesFit(tiles, sizeRows, across);
+            _placed = placed;
+            _rows = rows;
+            final cols = tvTilesCols(placed, rows);
             final width = TvDS.safe.left * 2 + cols * unit + (cols - 1) * gap;
             Widget sideways({required Key key, required double height, required List<Widget> children}) => SizedBox(
               key: key,

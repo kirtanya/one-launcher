@@ -37,6 +37,9 @@ Flutter Android launcher, two flavours from one codebase:
   tile only; in the grid the top bar hides and the grid moves row by row (200 ms). Focus = TvRing
   outline + glow, never scale (test checks the size). Focus labels 'gtv top <id>' / 'gtv hero' / 'gtv app <i>'.
   Google TV's Settings icon opens the side Customise panel, like every view.
+  **Tiles** (`tv/tv_tiles.dart`, homeView 'tiles'): Metro Start packed column by column, scrolls sideways.
+  "Rows of tiles" sets the tile SIZE; `tvTilesFit` packs into fewer rows when that many would leave the
+  screen's right side empty (never below the tallest tile). Test: `test/tv_tiles_fit_test.dart`.
   **Quick settings — PARKED** (user, 2026-11-06: "don't delete, might use it elsewhere"):
   `tv/tv_quick_settings.dart` + `QuickSettings.kt` (Sony-style bottom band, picker grows up out of an
   item; volume/mute, sleep timer → `SleepTimerReceiver`, screensaver, inputs, network, Bluetooth,
