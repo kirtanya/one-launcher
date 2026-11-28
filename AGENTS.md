@@ -12,7 +12,8 @@ Flutter Android launcher, two flavours from one codebase:
   Search (`tv/tv_search.dart`): left icon sidebar (All · One Stream · YouTube · Netflix · Prime Video · JioHotstar · Crunchyroll, installed ones only); All =
   a row per source, One Stream + YouTube first. YouTube via `tv/youtube_search.dart` (youtubei
   search endpoint, no key; POST through TvActivity "httpGet" with a body); opens in the YouTube TV app.
-  **TV Customise = one page per thing** (`tv_settings.dart` tvSections: Background, Clock,
+  **TV Customise = one page per thing** (first row: System settings = the TV's own Settings via
+  `TvApps.openSettings`; then `tv_settings.dart` tvSections: Background, Clock,
   Continue watching, Quick actions, Your apps, Jump back in, Streaming apps' rows, Cards & focus,
   Remote & behaviour; then Search, System). `tvSectionsFor(view)` keeps each view's own options;
   the home adds rows to a page via `TvExtras` (page name → actions; '' = Customise itself);

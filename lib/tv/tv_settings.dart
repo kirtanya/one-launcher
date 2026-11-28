@@ -360,6 +360,8 @@ void showTvCustomise(BuildContext context, {required Prefs prefs, required TvExt
     pages: true, // Customise: ← up a level, → into a page
     title: 'Customise',
     actions: [
+      // First: the TV's own Settings (network, display, accounts…), one press away.
+      TvAction(Icons.settings_rounded, 'System settings', TvApps.instance.openSettings),
       _optionRow(prefs, tvTilesHomeView), // Home view: Cinematic / Spotlight / Tiles / Real
       // Only what the home view in use reads (Tiles has its own groups).
       for (final (name, icon, opts) in tvSectionsFor(view)) TvAction(icon, name, () => _section(context, prefs, name, opts, extras)),
