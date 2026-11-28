@@ -68,7 +68,10 @@ Flutter Android launcher, two flavours from one codebase:
   rtd2885m have the same GPU, so the Sony is a fair test bed). Measure with `TV=ip:port
   tool/tv_jank.sh <label>` (cold start, a fixed D-pad route's fps/p50/p90/p99 from SurfaceFlinger
   `--timestats` — Flutter draws into a SurfaceView, `dumpsys gfxinfo` sees nothing — then 10 s idle,
-  which must print "no frames", and PSS). `--dart-define=PERF_LOG=true` logs build vs raster
+  which must print "no frames", and PSS). Cold start comes from the system's "Displayed" log line:
+  the launcher is the TV's home, so Android can restart it before the script's `am start`, which then
+  reports 0. Compare runs by p50: "over 33 ms" and p99 also count the pauses between scripted key
+  presses. Run only with the launcher in front (no player, screensaver or system dialog). `--dart-define=PERF_LOG=true` logs build vs raster
   p50/p90 to logcat (`PERF`) every 2 s. `cmd package compile -m speed -f` after installing.
   The cost is all GPU raster (Dart build ~3 ms). On this Mali each multi-stop gradient over a big
   area costs ~10 ms a frame and each ClipRRect/ClipOval is a stencil pass of about the same, and

@@ -20,9 +20,13 @@ stats(){ tv shell dumpsys SurfaceFlinger --timestats -dump | awk -v l="$1" '
   END { if(!t){print l": no frames"; exit}
     s=0; for(i=1;i<=k;i++){s+=C[i]; if(!p50 && s>=t*.5)p50=M[i]; if(!p90 && s>=t*.9)p90=M[i]; if(!p99 && s>=t*.99)p99=M[i]}
     printf "%s: frames=%d fps=%.1f p50=%dms p90=%dms p99=%dms over33ms=%.0f%%\n", l, tf, fps, p50, p90, p99, 100*slow/t }'; }
+# Cold start: the launcher is the TV's home, so Android may restart it before our `am start` (which then
+# reports TotalTime 0). Read the system's "Displayed" line instead: it times whichever start won.
+tv logcat -c
 tv shell am force-stop $P
-tv shell am start -W -n $P/com.kirtanya.one_launcher.TvActivity | grep -E "TotalTime" | sed "s/^/$L cold start: /" || true
+tv shell am start -W -n $P/com.kirtanya.one_launcher.TvActivity >/dev/null || true
 sleep 8
+tv logcat -d -s ActivityTaskManager:I | grep -m1 "Displayed $P" | sed -E "s/.*: \+/$L cold start: /" || true
 tv shell dumpsys SurfaceFlinger --timestats -enable -clear >/dev/null
 keys(){ local k=$1 n=$2 d=${3:-0.35}; for _ in $(seq "$n"); do tv shell input keyevent "$k"; sleep "$d"; done; }
 # Route: along the first row, down through the rows, back up, then fast (held-key speed) moves.
