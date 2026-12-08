@@ -2079,7 +2079,7 @@ Future<void> showSettingsSheet(BuildContext context, {required Prefs prefs, requ
         'Your TV',
         Icons.tv_rounded,
         tv ? prefs.tvName : 'Set up a TV',
-        tv ? '${prefs.tvHost} · forget or pair another' : 'Pair once with the code on your TV',
+        tv ? (prefs.tvs.length > 1 ? '${prefs.tvs.length} TVs · switch, add or forget' : '${prefs.tvHost} · add or forget') : 'Pair once with the code on your TV',
         keywords: 'your tv pair forget television',
         open: (c) => _showTvSettings(c, prefs: prefs, home: context),
       ),
@@ -2928,7 +2928,7 @@ Future<Object?> _showTvSettings(BuildContext context, {required Prefs prefs, req
       children: [
         const Padding(
           padding: EdgeInsets.fromLTRB(DS.s24, 0, DS.s24, 0),
-          child: SheetHeader(title: 'Your TV', subtitle: 'The TV this phone controls'),
+          child: SheetHeader(title: 'Your TVs', subtitle: 'The TVs this phone controls'),
         ),
         _Group(null, [
           if (prefs.tvHost == null)
@@ -2937,15 +2937,28 @@ Future<Object?> _showTvSettings(BuildContext context, {required Prefs prefs, req
               showTvRemote(home, prefs: prefs);
             })
           else ...[
-            _NavRow(Icons.tv_rounded, prefs.tvName, prefs.tvHost!, () {
+            // Every paired TV (home, a friend's…): tap one to control it.
+            for (final t in prefs.tvs)
+              _NavRow(Icons.tv_rounded, t.name, t.host == prefs.tvHost ? '${t.host} · this remote' : t.host, () async {
+                SheetHost.close(ctx);
+                if (t.host != prefs.tvHost) {
+                  await TvRemote.instance.disconnect();
+                  await prefs.switchTv(t.host);
+                  await TvRemote.instance.connect(t.host);
+                }
+                if (home.mounted) showTvRemote(home, prefs: prefs);
+              }),
+            _NavRow(Icons.add_rounded, 'Add a TV', 'Pair another TV, like one at a friend’s', () {
               SheetHost.close(ctx);
-              showTvRemote(home, prefs: prefs);
+              showTvRemote(home, prefs: prefs, add: true);
             }),
-            _NavRow(Icons.link_off_rounded, 'Forget this TV', 'You’ll pair again next time', () async {
-              if (!await confirmReset(ctx, title: 'Forget ${prefs.tvName}?', body: 'The remote stops working until you pair again with a code on the TV.', action: 'Forget')) return;
+            _NavRow(Icons.link_off_rounded, 'Forget ${prefs.tvName}', 'The others stay paired', () async {
+              if (!await confirmReset(ctx, title: 'Forget ${prefs.tvName}?', body: 'You’ll need the code on that TV to pair it again.', action: 'Forget')) return;
               HapticFeedback.mediumImpact();
-              await TvRemote.instance.forget(prefs.tvHost!);
-              await prefs.setTv(null);
+              final host = prefs.tvHost!;
+              await TvRemote.instance.forget(host);
+              final next = await prefs.forgetTv(host);
+              if (next != null) await TvRemote.instance.connect(next);
             }),
           ],
         ]),

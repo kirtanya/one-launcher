@@ -421,6 +421,7 @@ class Prefs extends ChangeNotifier {
     'slowFrames',
     'tvHost',
     'tvName',
+    'tvList',
     'tvBrightness',
     'searchHistory',
     'searchApps',
@@ -788,7 +789,57 @@ class Prefs extends ChangeNotifier {
   String? get tvMac => _sp.getString('tvMac');
   Future<void> setTvMac(String? mac) async {
     mac == null || mac.isEmpty ? await _sp.remove('tvMac') : await _sp.setString('tvMac', mac);
+    final h = tvHost;
+    if (h != null) await _saveTvs([for (final t in tvs) t.host == h ? (host: t.host, name: t.name, mac: tvMac) : t]);
     notifyListeners();
+  }
+
+  /// Every paired TV (home, a friend's…), oldest first. The one the remote controls now is
+  /// [tvHost] / [tvName] / [tvMac]; [switchTv] changes it. Each TV keeps its own pairing natively
+  /// (`pin:<host>`), so switching needs no new code. A phone paired before the list existed
+  /// shows its one TV here.
+  List<TvEntry> get tvs {
+    final list = <TvEntry>[];
+    for (final e in _sp.getStringList('tvList') ?? const <String>[]) {
+      try {
+        final m = jsonDecode(e) as Map<String, dynamic>;
+        list.add((host: m['host'] as String, name: m['name'] as String? ?? 'TV', mac: m['mac'] as String?));
+      } catch (_) {}
+    }
+    final h = tvHost;
+    if (h != null && !list.any((t) => t.host == h)) list.insert(0, (host: h, name: tvName, mac: tvMac));
+    return list;
+  }
+
+  Future<void> _saveTvs(List<TvEntry> list) => _sp.setStringList('tvList', [
+    for (final t in list) jsonEncode({'host': t.host, 'name': t.name, if (t.mac != null) 'mac': t.mac}),
+  ]);
+
+  /// Makes [host] (already paired) the TV the remote controls.
+  Future<void> switchTv(String host) async {
+    final t = tvs.where((t) => t.host == host).firstOrNull;
+    if (t == null) return;
+    await _saveTvs(tvs); // keeps a pre-list TV in the list before the active keys change
+    await _sp.setString('tvHost', t.host);
+    await _sp.setString('tvName', t.name);
+    t.mac == null ? await _sp.remove('tvMac') : await _sp.setString('tvMac', t.mac!);
+    notifyListeners();
+  }
+
+  /// Drops [host] from the list. When it was the current TV, the next paired one (if any) takes
+  /// over; returns the new current host (null = no TV left).
+  Future<String?> forgetTv(String host) async {
+    final rest = [for (final t in tvs) if (t.host != host) t];
+    await _saveTvs(rest);
+    if (tvHost == host) {
+      // Clear it first: [tvs] would otherwise add the current TV back.
+      await _sp.remove('tvHost');
+      await _sp.remove('tvName');
+      await _sp.remove('tvMac');
+      if (rest.isNotEmpty) await switchTv(rest.first.host);
+    }
+    notifyListeners();
+    return tvHost;
   }
 
   /// The secret One Launcher TV answers Now playing to (made once per phone).
@@ -800,15 +851,19 @@ class Prefs extends ChangeNotifier {
     return made;
   }
 
+  /// A TV just paired: adds it to [tvs] (or renames it) and makes it the current one.
+  /// `setTv(null)` forgets the current TV (see [forgetTv]).
   Future<void> setTv(String? host, {String? name}) async {
     if (host == null) {
-      await _sp.remove('tvHost');
-      await _sp.remove('tvName');
-    } else {
-      await _sp.setString('tvHost', host);
-      if (name != null) await _sp.setString('tvName', name);
+      final h = tvHost;
+      if (h != null) await forgetTv(h);
+      return;
     }
-    notifyListeners();
+    final list = tvs;
+    final old = list.where((t) => t.host == host).firstOrNull;
+    final entry = (host: host, name: name ?? old?.name ?? 'TV', mac: old?.mac);
+    await _saveTvs(old == null ? [...list, entry] : [for (final t in list) t.host == host ? entry : t]);
+    await switchTv(host);
   }
 
   /// Last TV brightness set from the remote (0–100 %); TVs don't report it, so we remember it.
@@ -1100,3 +1155,6 @@ enum LockMode {
   bool get usesTaps => this != system;
   bool get usesSystem => this != taps;
 }
+
+/// A paired TV on the phone remote: its address, its name and (for Turn on from phone) its MAC.
+typedef TvEntry = ({String host, String name, String? mac});

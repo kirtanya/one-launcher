@@ -306,6 +306,14 @@ Docs: `docs/DESIGN_LANGUAGES.md`, `docs/DESIGN_STYLE.md` (Classic),
   `TabPageHost.arm` → rendered in home under the nav), `SheetHeader`, `SheetSearchField`, `AppIcon`.
 - `remote_sheet.dart`: TV remote page (setup, groups: now/dpad/nav/media/volume/brightness/apps,
   `_Dial` in Real, `_DPad` else). `tv_remote.dart`: remote protocol (pairing, keys, IME, volume).
+  **Several TVs** (home, a friend's…): `prefs.tvs` (`tvList`, JSON {host,name,mac}, phone-only) holds every paired TV;
+  `tvHost`/`tvName`/`tvMac` stay the CURRENT one (native reconnect still reads `flutter.tvHost`). Native already keeps a
+  pairing per TV (`pin:<host>` in prefs `tv_remote`, one phone key), so switching needs no code: `prefs.switchTv(host)` +
+  `tv.disconnect()` / `tv.connect(host)`. `setTv(host, name)` adds-or-renames and makes current; `forgetTv(host)` drops
+  it and hands over to the next (clears the current keys first, or `tvs` re-adds it). UI: tap the TV name in the remote
+  header (or ⋮ → Switch or add a TV) → `showTvPicker` (switch, ✕ forget, Add a TV); Add opens the setup in `_adding`
+  mode (found TVs already paired say "· paired" and just switch; "Back to <TV>"). Settings → Your TV lists every TV +
+  Add a TV (`showTvRemote(add: true)`) + Forget <current>. Test: `test/tv_list_test.dart`.
 - `notifications/`: `notification_center.dart` (model, `NotifTier` priority rules, channel),
   `notifications_page.dart` (centre UI; temporary bell tab). Work-profile notifications are
   blocked by the org's policy (`permittedNotificationListeners=[]`); don't try to bypass it.

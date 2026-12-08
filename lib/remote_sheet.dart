@@ -35,7 +35,8 @@ void offerHideRemote(BuildContext context, {required Prefs prefs}) {
 
 /// Dock → TV remote. First time: find the TV (or type its address) and pair with the code it
 /// shows. After that it connects straight away and shows the remote.
-Future<void> showTvRemote(BuildContext context, {required Prefs prefs}) {
+/// [add]: open straight on pairing another TV (Settings → Your TV → Add a TV).
+Future<void> showTvRemote(BuildContext context, {required Prefs prefs, bool add = false}) {
   HapticFeedback.selectionClick();
   return showOneSheetWith(
     context,
@@ -44,13 +45,82 @@ Future<void> showTvRemote(BuildContext context, {required Prefs prefs}) {
     fill: true,
     scrollable: false,
     underNav: true, // as the Remote tab's page: the buttons scroll under the nav
-    builder: (ctx) => _RemoteSheet(prefs: prefs),
+    builder: (ctx) => _RemoteSheet(prefs: prefs, add: add),
   );
 }
 
+/// The paired TVs (home, a friend's…): tap one to control it, "Add a TV" to pair another, the
+/// close mark to forget one. Returns the picked host, '' for Add, null when dismissed.
+Future<String?> showTvPicker(BuildContext context, {required Prefs prefs}) async {
+  String? picked;
+  await showOneSheetWith(
+    context,
+    scrollable: false,
+    builder: (ctx) => ListenableBuilder(
+      listenable: prefs,
+      builder: (ctx, _) => Padding(
+        padding: const EdgeInsets.only(bottom: DS.s16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(DS.s24, 0, DS.s24, DS.s8),
+              child: SheetHeader(title: 'Your TVs', subtitle: 'Each one stays paired; switch any time'),
+            ),
+            for (final t in prefs.tvs)
+              ListTile(
+                key: ValueKey('tv-${t.host}'),
+                contentPadding: const EdgeInsets.only(left: DS.s24, right: DS.s12),
+                leading: Icon(Icons.tv_rounded, color: DS.ink),
+                title: Text(t.name, style: DS.rowTitle),
+                subtitle: Text(t.host == prefs.tvHost ? '${t.host} · this remote' : t.host, style: DS.rowSub),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (t.host == prefs.tvHost) Icon(Icons.check_rounded, color: DS.ink),
+                    IconButton(
+                      tooltip: 'Forget ${t.name}',
+                      icon: Icon(Icons.close_rounded, color: DS.inkFaint),
+                      onPressed: () async {
+                        if (!await confirmReset(ctx, title: 'Forget ${t.name}?', body: 'You\'ll need the code on that TV to pair it again.', action: 'Forget')) return;
+                        HapticFeedback.mediumImpact();
+                        final wasCurrent = t.host == prefs.tvHost;
+                        await TvRemote.instance.forget(t.host);
+                        final next = await prefs.forgetTv(t.host);
+                        if (wasCurrent && next != null) await TvRemote.instance.connect(next);
+                      },
+                    ),
+                  ],
+                ),
+                onTap: () {
+                  picked = t.host;
+                  Navigator.pop(ctx);
+                },
+              ),
+            ListTile(
+              key: const ValueKey('tv-add'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: DS.s24),
+              leading: Icon(Icons.add_rounded, color: DS.ink),
+              title: Text('Add a TV', style: DS.rowTitle),
+              subtitle: Text('Pair with the code on that TV', style: DS.rowSub),
+              onTap: () {
+                picked = '';
+                Navigator.pop(ctx);
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  return picked;
+}
+
 class _RemoteSheet extends StatefulWidget {
-  const _RemoteSheet({required this.prefs});
+  const _RemoteSheet({required this.prefs, this.add = false});
   final Prefs prefs;
+  final bool add;
 
   @override
   State<_RemoteSheet> createState() => _RemoteSheetState();
@@ -65,6 +135,7 @@ class _RemoteSheetState extends State<_RemoteSheet> {
   String? _pairingHost, _pairingName; // waiting for the code
   String? _setupError;
   bool _busy = false;
+  bool _adding = false; // pairing another TV while one is already set up
   final _ip = TextEditingController();
   final _code = TextEditingController();
 
@@ -72,7 +143,10 @@ class _RemoteSheetState extends State<_RemoteSheet> {
   void initState() {
     super.initState();
     final host = prefs.tvHost;
-    if (host != null) {
+    if (host != null && widget.add) {
+      _adding = true;
+      _discover();
+    } else if (host != null) {
       if (tv.status.value != TvStatus.connected) tv.connect(host);
     } else {
       _discover();
@@ -128,14 +202,43 @@ class _RemoteSheetState extends State<_RemoteSheet> {
       return;
     }
     HapticFeedback.mediumImpact();
-    await prefs.setTv(_pairingHost, name: _pairingName);
-    await tv.connect(_pairingHost!);
+    final host = _pairingHost!;
+    await tv.disconnect();
+    await prefs.setTv(host, name: _pairingName);
+    await tv.connect(host);
     if (mounted) {
       setState(() {
         _busy = false;
         _pairingHost = null;
+        _adding = false;
       });
     }
+  }
+
+  /// Controls another paired TV (no code needed: each keeps its own pairing).
+  Future<void> _switchTo(String host) async {
+    setState(() => _adding = false);
+    if (host == prefs.tvHost && tv.status.value == TvStatus.connected) return;
+    HapticFeedback.selectionClick();
+    await tv.disconnect();
+    await prefs.switchTv(host);
+    await tv.connect(host);
+  }
+
+  void _add() {
+    setState(() {
+      _adding = true;
+      _pairingHost = null;
+      _setupError = null;
+    });
+    _discover();
+  }
+
+  /// The TV list: switch, add, or forget one.
+  Future<void> _pickTv() async {
+    final picked = await showTvPicker(context, prefs: prefs);
+    if (!mounted || picked == null) return;
+    picked == '' ? _add() : _switchTo(picked);
   }
 
   Future<void> _forget() async {
@@ -149,13 +252,14 @@ class _RemoteSheetState extends State<_RemoteSheet> {
     }
     final host = prefs.tvHost;
     if (host != null) await tv.forget(host);
-    await prefs.setTv(null);
-    _discover();
+    final next = host == null ? null : await prefs.forgetTv(host);
+    // Another paired TV takes over; with none left, look for one to pair.
+    next != null ? await tv.connect(next) : _discover();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(listenable: prefs, builder: (context, _) => prefs.tvHost == null ? _setup(context) : _remote(context));
+    return ListenableBuilder(listenable: prefs, builder: (context, _) => prefs.tvHost == null || _adding ? _setup(context) : _remote(context));
   }
 
   // ---- Setup: find + pair ----------------------------------------------------------------
@@ -166,7 +270,7 @@ class _RemoteSheetState extends State<_RemoteSheet> {
       padding: EdgeInsets.fromLTRB(DS.s24, 0, DS.s24, math.max(MediaQuery.viewInsetsOf(context).bottom, MediaQuery.paddingOf(context).bottom) + DS.s24),
       children: [
         SheetHeader(
-          title: pairing ? 'Enter the code' : 'Connect your TV',
+          title: pairing ? 'Enter the code' : _adding ? 'Add a TV' : 'Connect your TV',
           subtitle: pairing ? 'It’s on your TV screen now' : 'Google TV or Android TV on the same Wi-Fi',
         ),
         const SizedBox(height: DS.s24),
@@ -206,7 +310,13 @@ class _RemoteSheetState extends State<_RemoteSheet> {
           else if (_found!.isEmpty)
             Text('No TV found. Make sure it’s on, or type its address below (TV Settings → Network → IP address).', style: DS.rowSub)
           else
-            for (final (name, host) in _found!) _TvRow(name: name, host: host, onTap: _busy ? null : () => _startPair(host, name)),
+            for (final (name, host) in _found!)
+              _TvRow(
+                name: name,
+                // Already paired: switch to it, no code.
+                host: prefs.tvs.any((t) => t.host == host) ? '$host · paired' : host,
+                onTap: _busy ? null : () => prefs.tvs.any((t) => t.host == host) ? _switchTo(host) : _startPair(host, name),
+              ),
           TextButton.icon(
             onPressed: _found == null ? null : _discover,
             icon: Icon(Icons.refresh_rounded, color: DS.ink),
@@ -239,6 +349,14 @@ class _RemoteSheetState extends State<_RemoteSheet> {
           ),
         ],
         if (_setupError != null) ...[const SizedBox(height: DS.s16), Text(_setupError!, style: DS.rowSub.copyWith(color: DS.alert))],
+        if (_adding && !pairing && prefs.tvHost != null) ...[
+          const SizedBox(height: DS.s16),
+          TextButton(
+            key: const ValueKey('tv-add-cancel'),
+            onPressed: () => setState(() => _adding = false),
+            child: Text('Back to ${prefs.tvName}', style: DS.rowSub),
+          ),
+        ],
       ],
     );
   }
@@ -262,14 +380,27 @@ class _RemoteSheetState extends State<_RemoteSheet> {
               child: Row(
                 children: [
                   Expanded(
-                    child: SheetHeader(
-                      yours: true, // the TV's own name
-                      title: prefs.tvName,
-                      subtitle: switch (status) {
-                        TvStatus.connected => 'Connected',
-                        TvStatus.connecting => 'Connecting…',
-                        _ => tv.error.value ?? 'Not connected',
-                      },
+                    // Tap the name: switch to another paired TV or add one.
+                    child: GestureDetector(
+                      key: const ValueKey('tv-picker'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _pickTv,
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: SheetHeader(
+                              yours: true, // the TV's own name
+                              title: prefs.tvName,
+                              subtitle: switch (status) {
+                                TvStatus.connected => 'Connected',
+                                TvStatus.connecting => 'Connecting…',
+                                _ => tv.error.value ?? 'Not connected',
+                              },
+                            ),
+                          ),
+                          Icon(Icons.expand_more_rounded, color: DS.inkMuted),
+                        ],
+                      ),
                     ),
                   ),
                   _Round(icon: Icons.mic_none_rounded, tooltip: 'Voice search', onTap: live ? _voice : null),
@@ -287,6 +418,7 @@ class _RemoteSheetState extends State<_RemoteSheet> {
                     color: DS.card,
                     onSelected: (v) => switch (v) {
                       'forget' => _forget(),
+                      'tvs' => _pickTv(),
                       'arrange' => showRemoteArrange(context, prefs: prefs),
                       'wake' => showWakeSetup(context, prefs: prefs),
                       _ => tv.connect(prefs.tvHost!),
@@ -299,6 +431,10 @@ class _RemoteSheetState extends State<_RemoteSheet> {
                       PopupMenuItem(
                         value: 'wake',
                         child: Text('Turn on from phone', style: DS.rowTitle),
+                      ),
+                      PopupMenuItem(
+                        value: 'tvs',
+                        child: Text(prefs.tvs.length > 1 ? 'Switch or add a TV' : 'Add another TV', style: DS.rowTitle),
                       ),
                       PopupMenuItem(
                         value: 'reconnect',
