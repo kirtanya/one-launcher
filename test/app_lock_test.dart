@@ -9,14 +9,23 @@ void main() {
   late List<(String, Object?)> calls;
   late DateTime clock;
   var recent = false; // what the native guard answers to lockRecent
+  var secure = true; // the phone has a screen lock (systemLockReady)
+  var unlocks = true; // what Android's own dialog answers (systemUnlock)
 
   Future<AppLock> make({Map<String, Object> initial = const {}}) async {
     calls = [];
     recent = false;
+    secure = true;
+    unlocks = true;
     clock = DateTime(2026);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('one_launcher/apps'), (call) async {
       calls.add((call.method, call.arguments));
-      return call.method == 'lockRecent' ? recent : null;
+      return switch (call.method) {
+        'lockRecent' => recent,
+        'systemLockReady' => secure,
+        'systemUnlock' => unlocks,
+        _ => null,
+      };
     });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async => null); // haptics
     SharedPreferences.setMockInitialValues({'lockedApps': ['com.bank'], ...initial});
@@ -130,5 +139,47 @@ void main() {
   test('sha256 matches a known vector', () {
     final h = sha256('abc'.codeUnits).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     expect(h, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  });
+
+  group('lock types', () {
+    test('fingerprint: one tap shows Android\'s dialog; yes opens, no does not', () async {
+      final lock = await make(initial: {'lockModes': ['com.bank=system']});
+      expect(await lock.gate('com.bank'), isTrue);
+      expect(calls.map((c) => c.$1), containsAllInOrder(['systemUnlock', 'lockAllow']));
+      expect(calls.firstWhere((c) => c.$1 == 'systemUnlock').$2, {'package': 'com.bank', 'title': null});
+      unlocks = false;
+      calls.clear();
+      expect(await lock.gate('com.bank'), isFalse);
+      expect(calls.where((c) => c.$1 == 'lockAllow'), isEmpty);
+      expect(calls.where((c) => c.$1 == 'toast'), isEmpty); // the dialog said no: no fake toast
+    });
+
+    test('both: the taps first, then the dialog', () async {
+      final lock = await make(initial: {'lockModes': ['com.bank=both']});
+      expect(await lock.gate('com.bank'), isFalse);
+      expect(calls.where((c) => c.$1 == 'systemUnlock'), isEmpty);
+      wait(200);
+      expect(await lock.gate('com.bank'), isTrue);
+      expect(calls.map((c) => c.$1), containsAllInOrder(['systemUnlock', 'lockAllow']));
+    });
+
+    test('no phone screen lock: a fingerprint app falls back to the taps', () async {
+      final lock = await make(initial: {'lockModes': ['com.bank=system']});
+      secure = false;
+      expect(await lock.gate('com.bank'), isFalse);
+      wait(200);
+      expect(await lock.gate('com.bank'), isTrue);
+      expect(calls.where((c) => c.$1 == 'systemUnlock'), isEmpty);
+    });
+
+    test('each app keeps its own type; unlocking forgets it; types stay on this phone', () async {
+      final lock = await make();
+      await lock.lock('com.notes', mode: LockMode.both);
+      expect(lock.prefs.lockMode('com.bank'), LockMode.taps);
+      expect(lock.prefs.lockMode('com.notes'), LockMode.both);
+      expect(lock.prefs.exportBackup(), isNot(contains('lockModes')));
+      await lock.removeLock('com.notes');
+      expect(lock.prefs.lockMode('com.notes'), LockMode.taps);
+    });
   });
 }

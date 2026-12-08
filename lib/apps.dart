@@ -129,6 +129,29 @@ class Apps {
     }
   }
 
+  /// Does the phone have a screen lock (PIN, pattern, password)? Android's own unlock dialog
+  /// ([systemUnlock]) needs one.
+  Future<bool> systemLockReady() async {
+    if (isDemo) return false;
+    try {
+      return await _ch.invokeMethod<bool>('systemLockReady') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Shows Android's own unlock dialog (fingerprint / face, or the phone's PIN, pattern or
+  /// password). The system checks it; we only learn yes or no. [package] puts that app's name in
+  /// the title; [title] overrides it.
+  Future<bool> systemUnlock({String? package, String? title}) async {
+    if (isDemo) return false;
+    try {
+      return await _ch.invokeMethod<bool>('systemUnlock', {'package': package, 'title': title}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// A short system toast (replaces the one still showing, so fast taps don't queue up).
   Future<void> toast(String text) => _call('toast', {'text': text});
 

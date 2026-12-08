@@ -162,6 +162,12 @@ class MainActivity : FlutterActivity() {
                 "setLockRelock" -> { AppLockGuard.setRelock(this, call.argument<Boolean>("on") ?: true); result.success(true) }
                 "lockRecent" -> result.success(call.argument<String>("package")?.let { AppLockGuard.recentlyLeft(it) } ?: false)
                 "lockServiceOn" -> result.success(LockService.hasUsageAccess(this))
+                "systemLockReady" -> result.success(SystemUnlock.ready(this))
+                "systemUnlock" -> {
+                    val pkg = call.argument<String>("package")
+                    val name = pkg?.let { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)).toString() }.getOrNull() }
+                    SystemUnlock.ask(this, call.argument<String>("title") ?: name?.let { "Unlock $it" } ?: "Unlock", result)
+                }
                 "toast" -> {
                     toast?.cancel()
                     toast = android.widget.Toast.makeText(this, call.argument<String>("text") ?: "", android.widget.Toast.LENGTH_SHORT).also { it.show() }
@@ -342,7 +348,7 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Needed for the widget bind/configure screens")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (!widgets.onActivityResult(requestCode, resultCode) && !backups.onActivityResult(requestCode, resultCode, data) &&
-            !tv.onActivityResult(requestCode, resultCode, data)
+            !tv.onActivityResult(requestCode, resultCode, data) && !SystemUnlock.onActivityResult(requestCode, resultCode)
         ) {
             @Suppress("DEPRECATION")
             super.onActivityResult(requestCode, resultCode, data)

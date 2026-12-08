@@ -52,21 +52,31 @@ class AppLock {
 
   /// Use before any launch side effects: false = swallowed (nothing else should happen);
   /// true = go ahead (a locked app was told to the native guard first).
+  ///
+  /// Per app ([Prefs.lockMode]): taps only, Android's own unlock dialog only, or the taps and
+  /// then the dialog. The dialog needs a phone screen lock; without one the app falls back to taps.
   Future<bool> gate(String package) async {
+    final locked = isLocked(package);
     // Left a moment ago (within "Reopen without lock"): one tap is enough.
-    if (isLocked(package) && prefs.lockGrace > 0 && await Apps.instance.lockRecent(package)) {
+    if (locked && prefs.lockGrace > 0 && await Apps.instance.lockRecent(package)) {
       _count = 0;
       _tapped = null;
       await Apps.instance.lockAllow(package);
       return true;
     }
-    if (!tap(package)) {
+    final mode = locked ? prefs.lockMode(package) : LockMode.taps;
+    final system = mode.usesSystem && await Apps.instance.systemLockReady();
+    if ((mode.usesTaps || !system) && !tap(package)) {
       Apps.instance.clearLaunchFrom();
       // Same vague toast the native guard shows, so a lock doesn't announce itself.
       Apps.instance.toast('App not supported');
       return false;
     }
-    if (isLocked(package)) await Apps.instance.lockAllow(package);
+    if (system && !await Apps.instance.systemUnlock(package: package)) {
+      Apps.instance.clearLaunchFrom();
+      return false;
+    }
+    if (locked) await Apps.instance.lockAllow(package);
     return true;
   }
 
@@ -96,8 +106,9 @@ class AppLock {
 
   bool get hasPin => prefs.lockPinHash != null;
 
-  /// Locks [package]. The PIN must already exist (the UI sets it on first use).
-  Future<void> lock(String package) async {
+  /// Locks [package] ([mode]: how it opens). The UI checks the owner first.
+  Future<void> lock(String package, {LockMode mode = LockMode.taps}) async {
+    await prefs.setLockMode(package, mode);
     if (isLocked(package)) return;
     await _save([...prefs.lockedApps, package]);
   }
@@ -110,7 +121,10 @@ class AppLock {
   }
 
   /// For callers that already checked the PIN (the PIN pad).
-  Future<void> removeLock(String package) => _save([...prefs.lockedApps]..remove(package));
+  Future<void> removeLock(String package) async {
+    await prefs.setLockMode(package, LockMode.taps);
+    await _save([...prefs.lockedApps]..remove(package));
+  }
 
   Future<void> setPin(String pin) => prefs.setLockPinHash(hashPin(pin));
 

@@ -81,6 +81,25 @@ class Prefs extends ChangeNotifier {
   bool isLocked(String package) => lockedApps.contains(package);
   Future<void> setLockedApps(List<String> v) => _setList('lockedApps', v);
 
+  /// How each locked app opens: [LockMode.taps] (default), [LockMode.system] (Android's own
+  /// fingerprint / screen-lock dialog) or [LockMode.both] (taps, then the dialog). Saved as 'pkg=mode'.
+  LockMode lockMode(String package) {
+    for (final e in _sp.getStringList('lockModes') ?? const <String>[]) {
+      final i = e.lastIndexOf('=');
+      if (i > 0 && e.substring(0, i) == package) return LockMode.parse(e.substring(i + 1));
+    }
+    return LockMode.taps;
+  }
+
+  Future<void> setLockMode(String package, LockMode mode) async {
+    final rest = [
+      for (final e in _sp.getStringList('lockModes') ?? const <String>[])
+        if (!e.startsWith('$package=')) e,
+    ];
+    await _sp.setStringList('lockModes', [...rest, if (mode != LockMode.taps) '$package=${mode.name}']);
+    notifyListeners();
+  }
+
   /// Taps a locked app needs: 2 or 3.
   int get lockTaps => (_sp.getInt('lockTaps') ?? 2) == 3 ? 3 : 2;
   Future<void> setLockTaps(int n) async {
@@ -407,6 +426,7 @@ class Prefs extends ChangeNotifier {
     'searchApps',
     'lockedApps', // the lock and its PIN stay on this phone (a restore must not undo or leak them)
     'lockPinHash',
+    'lockModes',
     'lockGrace',
     'lockRelock',
   };
@@ -451,12 +471,14 @@ class Prefs extends ChangeNotifier {
     final widgetOn = topEnabled.where((x) => x.startsWith('widget:')).toList();
     final keepLocked = _sp.getStringList('lockedApps');
     final keepPin = _sp.getString('lockPinHash');
+    final keepModes = _sp.getStringList('lockModes');
     final keepGrace = _sp.getInt('lockGrace');
     final keepRelock = _sp.getBool('lockRelock');
 
     await _sp.clear();
     if (keepLocked != null) await _sp.setStringList('lockedApps', keepLocked);
     if (keepPin != null) await _sp.setString('lockPinHash', keepPin);
+    if (keepModes != null) await _sp.setStringList('lockModes', keepModes);
     if (keepGrace != null) await _sp.setInt('lockGrace', keepGrace);
     if (keepRelock != null) await _sp.setBool('lockRelock', keepRelock);
     _parsed.clear(); // drop cached settings from before the restore
@@ -1061,4 +1083,20 @@ class Prefs extends ChangeNotifier {
   /// Every source a build has brought, so one the user removed doesn't come back with the next build.
   List<String> get catalogSourcesSeen => _sp.getStringList('catalogSourcesSeen') ?? const [];
   Future<void> setCatalogSourcesSeen(List<String> urls) => _sp.setStringList('catalogSourcesSeen', urls);
+}
+
+/// How a locked app opens (Settings → Apps → Mindful open).
+enum LockMode {
+  /// A fast double / triple tap ([Prefs.lockTaps]).
+  taps,
+
+  /// Android's own dialog: fingerprint, face or the phone's PIN / pattern / password.
+  system,
+
+  /// The taps, then Android's dialog.
+  both;
+
+  static LockMode parse(String s) => values.firstWhere((m) => m.name == s, orElse: () => taps);
+  bool get usesTaps => this != system;
+  bool get usesSystem => this != taps;
 }

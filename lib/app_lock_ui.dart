@@ -190,14 +190,73 @@ class _PadKey extends StatelessWidget {
   );
 }
 
-/// Lock / unlock one app (long-press menu): locking sets the PIN first time, unlocking asks for it.
+/// Proves it's the owner before a lock setting changes: Android's own dialog (fingerprint, face
+/// or the phone's PIN / pattern / password) when the phone has a screen lock, else the app's PIN.
+/// True when there's nothing to check yet (no screen lock and no PIN).
+Future<bool> confirmOwner(BuildContext context, AppLock lock, {required String title}) async {
+  if (await Apps.instance.systemLockReady()) return Apps.instance.systemUnlock(title: title);
+  if (!lock.hasPin) return true;
+  return context.mounted && await askPin(context, lock, title: title);
+}
+
+/// Before the first lock: a phone with a screen lock needs nothing more; otherwise set the PIN.
+Future<bool> ensureOwnerCheck(BuildContext context, AppLock lock) async =>
+    await Apps.instance.systemLockReady() || (context.mounted && await ensurePin(context, lock));
+
+/// Lock / unlock one app (long-press menu).
 Future<void> toggleAppLock(BuildContext context, Prefs prefs, AppEntry app) async {
   final lock = AppLock.of(prefs);
   if (lock.isLocked(app.package)) {
-    if (await askPin(context, lock, title: 'Open ${app.label} normally')) await lock.removeLock(app.package);
+    if (await confirmOwner(context, lock, title: 'Open ${app.label} normally')) await lock.removeLock(app.package);
     return;
   }
-  if (await ensurePin(context, lock)) await lock.lock(app.package);
+  if (await ensureOwnerCheck(context, lock)) await lock.lock(app.package);
+}
+
+String lockModeLabel(LockMode m, int taps) => switch (m) {
+  LockMode.taps => taps == 3 ? 'Triple tap' : 'Double tap',
+  LockMode.system => 'Fingerprint or screen lock',
+  LockMode.both => '${taps == 3 ? 'Triple' : 'Double'} tap, then fingerprint',
+};
+
+/// How [app] should open: taps, Android's own unlock dialog, or both. Null when dismissed.
+Future<LockMode?> pickLockMode(BuildContext context, Prefs prefs, AppEntry app, {LockMode? current}) async {
+  LockMode? picked;
+  await showOneSheetWith(
+    context,
+    scrollable: false,
+    builder: (ctx) => Padding(
+      padding: const EdgeInsets.only(bottom: DS.s16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(DS.s24, 0, DS.s24, DS.s8),
+            child: SheetHeader(title: 'Open ${app.label} with', subtitle: 'The fingerprint and screen lock are checked by Android, not by One Launcher'),
+          ),
+          for (final (m, icon, sub) in const [
+            (LockMode.taps, Icons.touch_app_outlined, 'No dialog: other taps look like the app won\'t open'),
+            (LockMode.system, Icons.fingerprint, 'Android\'s own dialog: fingerprint, face, or the phone\'s PIN, pattern or password'),
+            (LockMode.both, Icons.enhanced_encryption_outlined, 'The taps first, then Android\'s dialog'),
+          ])
+            ListTile(
+              key: ValueKey('lock-mode-${m.name}'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: DS.s24),
+              leading: Icon(icon, color: DS.ink),
+              title: Text(lockModeLabel(m, prefs.lockTaps), style: DS.rowTitle),
+              subtitle: Text(sub, style: DS.rowSub),
+              trailing: m == current ? Icon(Icons.check_rounded, color: DS.ink) : null,
+              onTap: () {
+                picked = m;
+                Navigator.pop(ctx);
+              },
+            ),
+        ],
+      ),
+    ),
+  );
+  return picked;
 }
 
 /// Settings → Apps → Mindful open.
@@ -220,6 +279,7 @@ class _AppLockBody extends StatefulWidget {
 class _AppLockBodyState extends State<_AppLockBody> with WidgetsBindingObserver {
   String _q = '';
   bool _serviceOn = true; // assume on until asked, so the row doesn't flash
+  bool _systemReady = false; // the phone has a screen lock: Android's dialog can be used
   Prefs get prefs => widget.prefs;
   AppLock get lock => AppLock.of(prefs);
 
@@ -243,15 +303,32 @@ class _AppLockBodyState extends State<_AppLockBody> with WidgetsBindingObserver 
 
   Future<void> _refresh() async {
     final on = await Apps.instance.lockServiceOn();
-    if (mounted) setState(() => _serviceOn = on);
+    final system = await Apps.instance.systemLockReady();
+    if (mounted) {
+      setState(() {
+        _serviceOn = on;
+        _systemReady = system;
+      });
+    }
   }
 
   Future<void> _switch(AppEntry a, bool on) async {
     if (on) {
-      if (await ensurePin(context, lock)) await lock.lock(a.package);
-    } else if (await askPin(context, lock, title: 'Open ${a.label} normally')) {
+      if (!await ensureOwnerCheck(context, lock) || !mounted) return;
+      // With a phone screen lock, choose how it opens; without one, taps are the only way.
+      final mode = _systemReady ? await pickLockMode(context, prefs, a) : LockMode.taps;
+      if (mode != null) await lock.lock(a.package, mode: mode);
+    } else if (await confirmOwner(context, lock, title: 'Open ${a.label} normally')) {
       await lock.removeLock(a.package);
     }
+  }
+
+  /// A locked app's row: change how it opens (the owner confirms).
+  Future<void> _changeMode(AppEntry a) async {
+    final now = prefs.lockMode(a.package);
+    final mode = await pickLockMode(context, prefs, a, current: now);
+    if (mode == null || mode == now || !mounted) return;
+    if (await confirmOwner(context, lock, title: 'Change how ${a.label} opens')) await lock.lock(a.package, mode: mode);
   }
 
   Future<void> _changePin() async {
@@ -266,18 +343,18 @@ class _AppLockBodyState extends State<_AppLockBody> with WidgetsBindingObserver 
   Future<void> _setTaps(int n) async {
     if (n == prefs.lockTaps) return;
     // Changing the tap count needs the PIN once one exists.
-    if (lock.hasPin && !await askPin(context, lock, title: 'Change taps')) return;
+    if (!await confirmOwner(context, lock, title: 'Change taps')) return;
     await prefs.setLockTaps(n);
   }
 
   Future<void> _setGrace(int s) async {
     if (s == prefs.lockGrace) return;
-    if (lock.hasPin && !await askPin(context, lock, title: 'Reopen with one tap')) return;
+    if (!await confirmOwner(context, lock, title: 'Reopen with one tap')) return;
     await lock.setGrace(s);
   }
 
   Future<void> _setRelock(bool on) async {
-    if (lock.hasPin && !await askPin(context, lock, title: 'Reset when the screen locks')) return;
+    if (!await confirmOwner(context, lock, title: 'Reset when the screen locks')) return;
     await lock.setRelock(on);
   }
 
@@ -321,7 +398,7 @@ class _AppLockBodyState extends State<_AppLockBody> with WidgetsBindingObserver 
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(DS.s24, 0, DS.s24, DS.s8),
-              child: SheetHeader(title: 'Mindful open', subtitle: 'Chosen apps open only on a fast double or triple tap'),
+              child: SheetHeader(title: 'Mindful open', subtitle: 'Chosen apps open only on a fast double or triple tap, your fingerprint, or both'),
             ),
             if (!_serviceOn && !playBuild) // the Play build has no background guard
               ListTile(
@@ -380,7 +457,9 @@ class _AppLockBodyState extends State<_AppLockBody> with WidgetsBindingObserver 
               onChanged: _setRelock,
             ),
             ],
+            if (!_systemReady) // with a phone screen lock, Android's own dialog replaces the PIN
             ListTile(
+              key: const ValueKey('lock-pin-row'),
               contentPadding: const EdgeInsets.symmetric(horizontal: DS.s24),
               leading: Icon(Icons.pin_outlined, color: DS.ink),
               title: Text(lock.hasPin ? 'Change PIN' : 'Set PIN', style: DS.rowTitle),
@@ -394,8 +473,9 @@ class _AppLockBodyState extends State<_AppLockBody> with WidgetsBindingObserver 
                 contentPadding: const EdgeInsets.symmetric(horizontal: DS.s24),
                 leading: AppIcon(a, size: 36),
                 title: Text(a.label, style: DS.rowTitle),
+                subtitle: lock.isLocked(a.package) ? Text(lockModeLabel(prefs.lockMode(a.package), prefs.lockTaps), style: DS.rowSub) : null,
                 trailing: Switch(value: lock.isLocked(a.package), onChanged: (v) => _switch(a, v)),
-                onTap: () => _switch(a, !lock.isLocked(a.package)),
+                onTap: () => lock.isLocked(a.package) ? _changeMode(a) : _switch(a, true),
               ),
             const SizedBox(height: DS.s8),
           ],

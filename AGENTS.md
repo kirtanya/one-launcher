@@ -379,7 +379,16 @@ Docs: `docs/DESIGN_LANGUAGES.md`, `docs/DESIGN_STYLE.md` (Classic),
   the app still in front is sent home when it resumes after unlock.
   UI: only Settings → Apps → App lock (`showAppLockPage`; Usage access row, double/triple, Reopen without lock Off/5 s/10 s/5 min/10 min, Lock again when the screen locks, change PIN, app switches — switches and segments themed with DS ink / Metro accent via a local Theme, since ThemeData is always dark); NOT in the
   long-press menu (user's call). Unlock / off / tap-count change ask the PIN (`askPin`); first lock sets it (`ensurePin`).
-  `lockedApps` + `lockPinHash` are phone-only: not exported, kept across a backup restore. Tests: `test/app_lock_test.dart`, `test/app_lock_page_test.dart`.
+  **Lock types** (per app, `prefs.lockMode` / `lockModes` = ['pkg=system'|'pkg=both'], taps is the default and not stored):
+  taps · `system` = Android's own dialog (fingerprint / face / the phone's PIN, pattern, password; the system checks it, we get
+  yes/no) · `both` = taps, then the dialog. `SystemUnlock.kt`: framework `BiometricPrompt` (API 29+, BIOMETRIC_WEAK |
+  DEVICE_CREDENTIAL on 30+, `setDeviceCredentialAllowed` on 29; no androidx.biometric) or the keyguard confirm screen on 24–28;
+  channel `systemLockReady` (= `isDeviceSecure`) and `systemUnlock {package?, title?}` (title defaults to "Unlock <label>");
+  manifest `USE_BIOMETRIC`. Without a phone screen lock a system app falls back to taps. A dialog "no" swallows without the
+  fake toast. With a screen lock, every settings change asks Android's dialog (`confirmOwner`) instead of the app PIN, and
+  the PIN row is hidden; the PIN is only for phones without one. Turning an app on asks its type (`pickLockMode`); tapping a
+  locked row changes it. The native guard (recents / notifications) still just sends a locked app home whatever its type.
+  `lockedApps` + `lockPinHash` + `lockModes` are phone-only: not exported, kept across a backup restore. Tests: `test/app_lock_test.dart`, `test/app_lock_page_test.dart`.
 - `prefs.dart`: every setting. `perView` keys are stored per home view (`tiles.<k>`, `third.<k>`).
 - `apps.dart`: the main platform channel `one_launcher/apps` (apps, icons, launching,
   shortcuts, widgets, notification counts, settings intents…).
